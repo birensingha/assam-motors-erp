@@ -42,7 +42,7 @@ def rx(old,pattern,replacement,name):
 
 def shell(args,cwd,timeout=90):
     p=subprocess.run(args,cwd=str(cwd),stdout=subprocess.PIPE,
-                     stderr=subprocess.STDOUT,text=True,timeout=timeout)
+                     stderr=subprocess.STDOUT,text=True,errors='surrogateescape',timeout=timeout)
     if p.returncode:
         raise RuntimeError("Command failed "+str(args[:3])+": "+p.stdout[-700:])
     return p.stdout
@@ -246,7 +246,7 @@ def main():
     paths={x:root/x for x in PATHS}
     for rel,f in paths.items():
         if not f.exists():raise RuntimeError('Missing staging source '+rel)
-    current={x:f.read_text(encoding='utf-8') for x,f in paths.items()}
+    current={x:f.read_text(encoding='utf-8',errors='surrogateescape') for x,f in paths.items()}
     if MARK in current[EST] and MARK in current[SHOW] and MARK in current[DIAG]:
         print('ALREADY_APPLIED_OPTIONAL_INSPECTION')
         return
@@ -259,18 +259,18 @@ def main():
         for rel,code in result.items():
             if rel.endswith('.php') and not rel.endswith('.blade.php'):
                 file=td/(Path(rel).name)
-                file.write_text(code,encoding='utf-8')
+                file.write_text(code,encoding='utf-8',errors='surrogateescape')
                 shell(['php','-l',str(file)],root)
                 print('PHP_LINT_OK',rel)
             if rel.endswith('.blade.php'):
                 infile=td/(Path(rel).name)
-                infile.write_text(code,encoding='utf-8')
+                infile.write_text(code,encoding='utf-8',errors='surrogateescape')
                 php=(r"""require 'vendor/autoload.php';$app=require 'bootstrap/app.php';"""
                      r"""$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();"""
                      r"""echo \Illuminate\Support\Facades\Blade::compileString(file_get_contents($argv[1]));""")
                 compiled=shell(['php','-r',php,str(infile)],root)
                 outfile=td/(Path(rel).stem+'.compiled.php')
-                outfile.write_text(compiled,encoding='utf-8')
+                outfile.write_text(compiled,encoding='utf-8',errors='surrogateescape')
                 shell(['php','-l',str(outfile)],root)
                 print('BLADE_LINT_OK',rel)
 
@@ -287,7 +287,7 @@ def main():
             old=backup/rel
             old.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(file,old)
-            with tempfile.NamedTemporaryFile(mode='w',dir=file.parent,encoding='utf-8',delete=False,prefix='.am-opt-') as handle:
+            with tempfile.NamedTemporaryFile(mode='w',dir=file.parent,encoding='utf-8',errors='surrogateescape',delete=False,prefix='.am-opt-') as handle:
                 handle.write(content)
                 staged=Path(handle.name)
             os.chmod(staged,file.stat().st_mode & 0o777)
