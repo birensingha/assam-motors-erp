@@ -1,5 +1,6 @@
 name: Deploy Optional 30-point Inspection to STAGING
 # Preserves existing legacy source bytes during patch and restores on failure.
+# Diagnostic workflow removed; deploy after exclusive staging preflight.
 on:
   push:
     branches: [feature/job-card-optional-inspection-20261201]
