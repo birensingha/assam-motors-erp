@@ -1,5 +1,8 @@
 name: Audit Optional Inspection Workflow (Read-only)
 on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-optional-inspection-audit.yml']
   push:
     branches: [feature/job-card-optional-inspection-20261201]
     paths: ['.github/workflows/am-optional-inspection-audit.yml']
