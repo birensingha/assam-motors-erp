@@ -1,0 +1,90 @@
+name: Audit Optional Inspection Workflow (Read-only)
+on:
+  push:
+    branches: [feature/job-card-optional-inspection-20261201]
+    paths: ['.github/workflows/am-optional-inspection-audit.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Inspect blockers on staging without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-optional-audit
+            chmod 600 ~/.ssh/am-optional-audit
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-optional-audit -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          test -f "$ROOT/artisan"
+          cd "$ROOT"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          specs=[
+          ('app/Http/Controllers/Web/AdminJobCardPageController.php',['store','show','addPartDirect','addLabourDirect','assignMechanic'],70),
+          ('app/Http/Controllers/Web/AdminEstimatePageController.php',['create','store','sendToJobCard'],85),
+          ('app/Services/EstimateService.php',['create','saveDraft','store','save','sendToJobCard','transferToJobCard'],105),
+          ('app/Http/Controllers/Web/AdminJobCardPartIssueController.php',['requisition','issue','fitted'],110),
+          ('app/Http/Controllers/Web/AdminDiagnosisStageController.php',['complete'],90),
+          ('app/Http/Controllers/Web/AdminJobCardLifecyclePageController.php',['markWip','markWorkComplete','readyForDelivery'],80),
+          ('app/Http/Controllers/Api/V1/OwnerWorkshopController.php',['diagnosis','requestPart','partStatus','transition'],100)
+          ]
+          for filename,names,limit in specs:
+              f=Path(filename)
+              if not f.exists():
+                  print('SOURCE_ABSENT',filename)
+                  continue
+              lines=f.read_text(errors='replace').splitlines()
+              print('SOURCE',filename,'TOTAL',len(lines))
+              for name in names:
+                  ids=[i for i,s in enumerate(lines) if ('function '+name+'(') in s or ('function '+name+' (') in s]
+                  for i in ids[:1]:
+                      stop=next((j for j in range(i+1,len(lines)) if re.search(r'\b(public|protected|private)\s+function\s+',lines[j])),len(lines))
+                      stop=min(stop,i+limit)
+                      print('METHOD',filename,name,i+1,stop)
+                      for j in range(i,stop):
+                          s=lines[j].rstrip()
+                          if any(v in s.lower() for v in ['password','secret','private_key','bearer','token']):s='[REDACTED]'
+                          print('S|'+filename+'|'+name+'|'+str(j+1)+'|'+s[:210])
+          for filename in ['resources/views/estimates/create.blade.php','resources/views/job-cards/show.blade.php']:
+              p=Path(filename)
+              if not p.exists():continue
+              ss=p.read_text(errors='replace').splitlines()
+              print('VIEW',filename,'LINES',len(ss))
+              if 'job-cards/show' in filename:
+                  spans=[(380,415),(458,478),(560,670),(715,795)]
+              else:
+                  spans=[(1,min(115,len(ss)))]
+              for left,right in spans:
+                  for j in range(left-1,min(right,len(ss))):
+                      s=ss[j]
+                      if any(v in s.lower() for v in ['password','secret','private_key','bearer','token']):s='[REDACTED]'
+                      print('V|'+filename+'|'+str(j+1)+'|'+s[:260])
+          PY
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-optional-audit
