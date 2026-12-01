@@ -73,6 +73,25 @@ jobs:
                           s=lines[j].rstrip()
                           if any(v in s.lower() for v in ['password','secret','private_key','bearer','token']):s='[REDACTED]'
                           print('S|'+filename+'|'+name+'|'+str(j+1)+'|'+s[:210])
+          for filename, names in [
+              ('app/Services/EstimateService.php',['assertEligible','approve','sendApprovedToJobCard','release']),
+              ('app/Http/Controllers/Web/AdminJobCardPageController.php',['assignDecidingTechnician']),
+              ('app/Http/Controllers/Web/StaffTechnicianDecisionController.php',['save']),
+              ('app/Http/Controllers/Api/V1/OwnerWorkshopController.php',['diagnosis','transition']),
+          ]:
+              f=Path(filename)
+              if not f.exists():continue
+              lines=f.read_text(errors='replace').splitlines()
+              for name in names:
+                  matches=[i for i,s in enumerate(lines) if ('function '+name+'(') in s]
+                  for i in matches[:1]:
+                      stop=next((j for j in range(i+1,len(lines)) if re.search(r'\b(public|protected|private)\s+function\s+',lines[j])),len(lines))
+                      stop=min(stop,i+95)
+                      print('KEY_METHOD',filename,name,i+1,stop)
+                      for j in range(i,stop):
+                          s=lines[j].rstrip()
+                          if any(v in s.lower() for v in ['password','secret','private_key','bearer','token']):s='[REDACTED]'
+                          print('K|'+filename+'|'+name+'|'+str(j+1)+'|'+s[:200])
           for filename in ['resources/views/estimates/create.blade.php','resources/views/job-cards/show.blade.php']:
               p=Path(filename)
               if not p.exists():continue
