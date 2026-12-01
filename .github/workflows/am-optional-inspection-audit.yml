@@ -92,6 +92,14 @@ jobs:
                           s=lines[j].rstrip()
                           if any(v in s.lower() for v in ['password','secret','private_key','bearer','token']):s='[REDACTED]'
                           print('K|'+filename+'|'+name+'|'+str(j+1)+'|'+s[:200])
+          for fname,first,last in [
+              ('app/Http/Controllers/Web/StaffPortalController.php',1,58),
+              ('resources/views/staff/inspection-report.blade.php',1,83),
+          ]:
+              p=Path(fname)
+              if p.exists():
+                  for i,s in enumerate(p.read_text(errors='replace').splitlines()[first-1:last],first):
+                      print('STAFF_EXACT|'+fname+'|'+str(i)+'|'+s[:250])
           print('=== OPTIONAL UI AND STAFF DECISION SCAN ===')
           p=Path('resources/views/job-cards/show.blade.php')
           if p.exists():
