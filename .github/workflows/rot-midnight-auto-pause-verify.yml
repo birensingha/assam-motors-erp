@@ -6,7 +6,7 @@ on:
       - 'deployment/live-fixes/ROT_MIDNIGHT_AUTO_PAUSE/verify.php'
   workflow_dispatch:
 permissions: {contents: read}
-concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
+concurrency: {group: assam-motors-rot-midnight-isolated-verification, cancel-in-progress: false}
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -40,7 +40,7 @@ jobs:
           else
             sudo apt-get update -qq;sudo apt-get install -qq -y sshpass
           fi
-      - name: Check heartbeat and rollback-only ROT service test
+      - name: Check heartbeat and isolated ROT service test
         shell: bash
         run: |
           set -euo pipefail
