@@ -1,0 +1,104 @@
+name: Inspect New Job Card Inspection Gate (Read Only)
+on:
+  push:
+    branches: [feature/job-card-mandatory-start-inspection-20261201]
+    paths: ['.github/workflows/am-jc-inspection-inspect.yml']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-jc-inspection-inspect.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Read current JC/inspection structure without modifying staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-inspection-read
+            chmod 600 ~/.ssh/am-inspection-read
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-inspection-read -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          test -f "$ROOT/artisan"
+          cd "$ROOT"
+          echo '=== JC/INSPECTION PATHS ==='
+          find app/Http/Controllers app/Services -type f \( -iname '*JobCard*' -o -iname '*Inspection*' \) -print | head -105
+          echo '=== JC/INSPECTION ROUTES ==='
+          php artisan route:list --json | php -r '
+            $r=json_decode(stream_get_contents(STDIN),true);
+            if (!is_array($r)) { echo "ROUTES_NOT_AVAILABLE\n"; exit(0); }
+            $n=0;
+            foreach ($r as $v) {
+              $s=(string)($v["uri"]??"")." ".(string)($v["name"]??"")." ".(string)($v["action"]??"");
+              if (preg_match("/inspection|job.cards|job-cards|jobcard|job_card|diagnos|work.start/i",$s)) {
+                echo "ROUTE=".($v["method"]??"")." ".($v["uri"]??"")." NAME=".($v["name"]??"")." ACTION=".($v["action"]??"")."\n";
+                if (++$n>=150)break;
+              }
+            }'
+          echo '=== SOURCE METHODS: JOB CARD CREATION AND INSPECTION START ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          filenames=[
+            'app/Http/Controllers/Web/AdminJobCardPageController.php',
+            'app/Http/Controllers/Web/AdminNativeModuleController.php',
+            'app/Http/Controllers/Web/AdminJobCardController.php',
+            'app/Http/Controllers/Web/AdminInspectionController.php',
+            'app/Http/Controllers/Api/V1/OwnerWorkshopController.php',
+          ]
+          for f in filenames:
+              p=Path(f)
+              if not p.exists():continue
+              text=p.read_text(errors='replace').splitlines()
+              print('SOURCE_FILE',f,'TOTAL_LINES',len(text))
+              matches=[]
+              for i,line in enumerate(text):
+                  if re.search(r'function\s+((create|store|open|start|assign).*(job|inspection)|((job|inspection).*(create|store|open|start|assign)))\s*\(',line,re.I):
+                      matches.append(i)
+              for i in matches[:9]:
+                  print('METHOD',f,i+1,text[i].strip()[:180])
+                  for j in range(i+1,min(i+55,len(text))):
+                      s=text[j].strip()
+                      if j>i+5 and re.search(r'(public|protected|private)\s+function\s+',s): break
+                      if any(v in s.lower() for v in ('inspection','diagnos','status','route(', 'redirect(', 'job_card','jobcard', 'job->','return ')):
+                          if not re.search(r'(password|secret|token|private_key)',s,re.I):
+                              print('HINT',j+1,s[:190])
+          PY
+          echo '=== TABLE SCHEMAS ONLY, NO ROW DATA ==='
+          php -d display_errors=0 <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app=require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          foreach(\Illuminate\Support\Facades\DB::select('SHOW TABLES') as $row){
+            $a=(array)$row; $name=(string)reset($a);
+            if(!preg_match('/inspection|job_card|inspection_assign|checklist/i',$name))continue;
+            echo 'TABLE='.$name.' COLUMNS='.implode(',',\Illuminate\Support\Facades\Schema::getColumnListing($name)).PHP_EOL;
+          }
+          PHP
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-inspection-read
