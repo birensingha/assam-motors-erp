@@ -92,6 +92,27 @@ jobs:
                           s=lines[j].rstrip()
                           if any(v in s.lower() for v in ['password','secret','private_key','bearer','token']):s='[REDACTED]'
                           print('K|'+filename+'|'+name+'|'+str(j+1)+'|'+s[:200])
+          print('=== OPTIONAL UI AND STAFF DECISION SCAN ===')
+          p=Path('resources/views/job-cards/show.blade.php')
+          if p.exists():
+              ss=p.read_text(errors='replace').splitlines()
+              for i,s in enumerate(ss):
+                  if 'inspectionReady' in s or 'diagnosisReady' in s or 'inspection-manager.work' in s or 'inspection-status' in s:
+                      print('JSREF',i+1,s[:260])
+              for i in range(770,min(len(ss),925)):
+                  s=ss[i]
+                  print('JCSTAGE',i+1,s[:220])
+          for fname in ['app/Http/Controllers/Web/StaffPortalController.php','resources/views/staff/inspection-report.blade.php','resources/views/staff/inspections/report.blade.php']:
+              p=Path(fname)
+              if not p.exists():continue
+              ss=p.read_text(errors='replace').splitlines()
+              print('STAFF_FILE',fname,len(ss))
+              for i,s in enumerate(ss):
+                  if 'function inspectionReport(' in s:
+                      for j in range(i,min(i+120,len(ss))):print('STAFF_REPORT',j+1,ss[j][:220])
+                      break
+                  if ('inspection_status' in s or 'technician-decision' in s or 'technician_decision' in s) and len(ss)<400:
+                      print('STAFF_UI',i+1,s[:220])
           for filename in ['resources/views/estimates/create.blade.php','resources/views/job-cards/show.blade.php']:
               p=Path(filename)
               if not p.exists():continue
