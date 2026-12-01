@@ -124,6 +124,28 @@ jobs:
                       if re.search(r'inspection|diagnosis|create|job.card|start.work',v,re.I):
                           print('UI_HINT',p,i+1,v[:200])
           PY
+
+          echo '=== EXACT JOB CARD STORE COMPLETION AND INSPECTION VIEW ENTRY POINT ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          files={
+              'app/Http/Controllers/Web/AdminJobCardPageController.php':[(298,334),(355,395)],
+              'resources/views/job-cards/form.blade.php':[(1,85)],
+              'resources/views/job-cards/show.blade.php':[(1,135)],
+              'resources/views/inspections/manager-work.blade.php':[(1,95)],
+              'app/Http/Controllers/Web/ManagerInspectionWorkController.php':[(1,77)]
+          }
+          for name,spans in files.items():
+              p=Path(name)
+              if not p.is_file():continue
+              t=p.read_text(errors='replace').splitlines()
+              print('FILE_SECTION',name,'TOTAL_LINES',len(t))
+              for a,b in spans:
+                  for i in range(a-1,min(len(t),b)):
+                      line=t[i]
+                      if any(k in line.lower() for k in ['password','secret','token','private_key']):line='[REDACTED]'
+                      print('S:%s:%04d:%s'%(name,i+1,line[:240]))
+          PY
           echo '=== TABLE SCHEMAS ONLY, NO ROW DATA ==='
           php -d display_errors=0 <<'PHP'
           <?php
