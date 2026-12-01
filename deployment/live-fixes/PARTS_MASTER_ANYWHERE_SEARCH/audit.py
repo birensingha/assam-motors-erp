@@ -9,6 +9,7 @@ for p in [root/'routes/web.php',root/'routes/api.php']:
  for n,l in enumerate(p.read_text(errors='replace').splitlines(),1):
   if re.search(r"part.master|erp\.parts|native.parts|parts.*index|Part.*Controller",l,re.I):print(p.name,n,l)
 for p in (root/'app/Http/Controllers').rglob('*.php'):
+ if not re.search(r'part|master|native|configuration|inventory|dashboard',p.name,re.I):continue
  s=p.read_text(errors='replace')
  if not re.search(r"parts_master|PartMaster::|function parts\b|function partsIndex\b",s):continue
  lines=s.splitlines()
@@ -24,7 +25,7 @@ for p in (root/'app/Http/Controllers').rglob('*.php'):
  print('CONTROLLER',p.relative_to(root))
  for i in sorted(idx):print(f'{i+1}: {lines[i]}')
 for p in (root/'resources/views').rglob('*.blade.php'):
- if not re.search(r'part|master|native',str(p.relative_to(root)),re.I):continue
+ if not re.search(r'part|master|native',str(p.relative_to(root)),re.I) or re.search(r'purchase|job.card|estimate',str(p.relative_to(root)),re.I):continue
  s=p.read_text(errors='replace')
  if not re.search(r'parts master|part_name|part_code',s,re.I):continue
  lines=s.splitlines()
