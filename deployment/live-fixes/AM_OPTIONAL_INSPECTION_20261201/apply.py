@@ -72,6 +72,15 @@ def edit(source):
     c=exactly(c,"'reason'=>'Assigned Deciding Technician and granted read-only Inspection Report access.',",
               "'reason'=>'Assigned Deciding Technician; detailed inspection is optional.',",
               'technician assignment audit reason')
+    c=exactly(c,
+         "        abort_unless(in_array(strtolower((string)$card->inspection_status),['completed','skipped'],true),422,'Vehicle Inspection is not completed yet.');",
+         "        // AM_OPTIONAL_INSPECTION_20261201: read-only report may be empty if checklist not taken.",
+         'JC optional inspection report access')
+    c=exactly(c, """            if (!in_array(strtolower((string)$card->inspection_status),['completed','skipped'],true)) {
+                throw ValidationException::withMessages(['diagnosis'=>'Complete Vehicle Inspection first.']);
+            }""",
+          "            // AM_OPTIONAL_INSPECTION_20261201: may reopen Diagnosis without detailed checklist.",
+          'JC diagnosis reopen inspection prerequisite')
     result[CONTROLLER]=c
 
     f=result[FORM]
@@ -130,6 +139,20 @@ def edit(source):
                """            // AM_OPTIONAL_INSPECTION_20261201: 30-point inspection is optional before WIP.
             // Diagnosis/Decision, invoice locks and QC-repeat safeguards below stay intact.""",
                'WIP detailed inspection prerequisite')
+    w=exactly(w, """            // FIX48_WORK_COMPLETE_GUARDS: existing WIP cards must pass the same
+            // Inspection/Diagnosis/Decision gate as NEW WIP transitions.
+            if(!in_array(strtolower(trim((string)$card->inspection_status)),['completed','skipped'],true)
+                || strtolower(trim((string)$card->diagnosis_status))!=='completed'
+                || strtolower(trim((string)($card->decision_status ?? 'pending')))!=='completed'){
+                throw ValidationException::withMessages(['status'=>'Work Complete blocked: Inspection, Diagnosis and Technician Decision must be completed first.']);
+            }""",
+           """            // AM_OPTIONAL_INSPECTION_20261201: detailed checklist is optional at Work Complete;
+            // final Diagnosis and Technician Decision remain mandatory, as do pending ROT/parts guards.
+            if(strtolower(trim((string)$card->diagnosis_status))!=='completed'
+                || strtolower(trim((string)($card->decision_status ?? 'pending')))!=='completed'){
+                throw ValidationException::withMessages(['status'=>'Work Complete blocked: Diagnosis and Technician Decision must be completed first.']);
+            }""",
+           'Work Complete inspection prerequisite')
     result[WIP]=w
 
     show=result[SHOW]
