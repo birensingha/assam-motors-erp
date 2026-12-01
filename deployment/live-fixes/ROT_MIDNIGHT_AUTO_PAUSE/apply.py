@@ -87,6 +87,24 @@ s=s.replace(a,"""        if ($midnightCutoff) {
         } else {
             $delta = $this->secondsSince($from, $now);
         }""",1)
+# If a late Check-Out/manual operation races a delayed scheduler, cap the
+# running slice before that operation finalizes it, inside the same transaction.
+a="            $now = CarbonImmutable::now('Asia/Kolkata');\n            $delta = $this->secondsSince($rot->start_time, $now);"
+assert s.count(a)==1
+s=s.replace(a,"""            if ($this->pauseOverdueAtMidnight((string)$rot->id)) return $rot->fresh();
+"""+a,1)
+a="            $this->assertStaffCheckedIn((int)$rot->staff_id);\n            $now = CarbonImmutable::now('Asia/Kolkata');\n            if ($rot->status === 'Running') {"
+assert s.count(a)==1
+s=s.replace(a,"""            $this->assertStaffCheckedIn((int)$rot->staff_id);
+            if ($rot->status === 'Running' && $this->pauseOverdueAtMidnight((string)$rot->id)) $rot->refresh();
+            $now = CarbonImmutable::now('Asia/Kolkata');
+            if ($rot->status === 'Running') {""",1)
+a="            $oldStatus = $rot->status;\n\n            if ($oldStatus === 'Running') {"
+assert s.count(a)==1
+s=s.replace(a,"""            if ($rot->status === 'Running' && $this->pauseOverdueAtMidnight((string)$rot->id)) $rot->refresh();
+            $oldStatus = $rot->status;
+
+            if ($oldStatus === 'Running') {""",1)
 # Reserve the automatic reason so a manual user cannot forge it.
 guard="        if (($pauseReason === 'AUTO_CHECK_OUT') !== $trustedAutoCheckout) {"
 assert s.count(guard)==1
