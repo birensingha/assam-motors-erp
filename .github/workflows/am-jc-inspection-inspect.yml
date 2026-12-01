@@ -87,6 +87,43 @@ jobs:
                           if not re.search(r'(password|secret|token|private_key)',s,re.I):
                               print('HINT',j+1,s[:190])
           PY
+
+          echo '=== TARGETED WEB METHOD LINES AND JOB CARD ENTRY VIEW REFERENCES ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          lookup={
+            'app/Http/Controllers/Web/AdminJobCardPageController.php': ['create','store','show','index'],
+            'app/Http/Controllers/Web/ManagerInspectionWorkController.php':['work','assign','complete'],
+            'app/Http/Controllers/Api/V1/OwnerWorkshopController.php':['createJob','jobControl','diagnosis','transition'],
+          }
+          for filename,names in lookup.items():
+              p=Path(filename)
+              if not p.exists():continue
+              data=p.read_text(errors='replace').splitlines()
+              print('INSPECT_FILE',filename)
+              for name in names:
+                  matches=[i for i,v in enumerate(data) if re.search(r'\bfunction\s+'+re.escape(name)+r'\s*\(',v)]
+                  for i in matches[:1]:
+                      stop=next((j for j in range(i+1,len(data)) if re.search(r'\b(public|protected|private)\s+function\s+',data[j])),len(data))
+                      limit={'create':100,'store':150,'show':95,'index':65,'createJob':110,'jobControl':105,'diagnosis':100,'transition':90,'work':100,'assign':100,'complete':100}[name]
+                      stop=min(stop,i+limit)
+                      print('BLOCK_BEGIN',filename,name,i+1,stop)
+                      for k in range(i,stop):
+                          v=data[k].rstrip()
+                          if re.search(r'password|secret|token|private.?key',v,re.I):
+                              v='[REDACTED]'
+                          print('SRC:%s:%s:%04d:%s'%(filename,name,k+1,v[:240]))
+          for p in [Path('resources/views/admin/job-cards/create.blade.php'),
+                    Path('resources/views/admin/job-cards/show.blade.php'),
+                    Path('resources/views/admin/job-cards/index.blade.php')]:
+              if p.exists():
+                  lines=p.read_text(errors='replace').splitlines()
+                  print('VIEW',p,'LINES',len(lines))
+                  for i,v in enumerate(lines):
+                      if re.search(r'inspection|diagnosis|create|job.card|start.work',v,re.I):
+                          print('UI_HINT',p,i+1,v[:200])
+          PY
           echo '=== TABLE SCHEMAS ONLY, NO ROW DATA ==='
           php -d display_errors=0 <<'PHP'
           <?php
