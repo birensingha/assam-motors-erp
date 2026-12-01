@@ -1,0 +1,68 @@
+name: Deploy Optional 30-point Inspection to STAGING
+on:
+  push:
+    branches: [feature/job-card-optional-inspection-20261201]
+    paths: ['.github/workflows/am-optional-inspection-deploy.yml']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-optional-inspection-deploy.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  staging-optional-inspection:
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/job-card-optional-inspection-20261201')
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python patch syntax preflight
+        shell: bash
+        run: python3 -m py_compile deployment/live-fixes/AM_OPTIONAL_INSPECTION_20261201/apply.py
+      - name: Staging dry-run and guarded apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-optional
+            chmod 600 ~/.ssh/am-optional
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-optional -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          PATCH=deployment/live-fixes/AM_OPTIONAL_INSPECTION_20261201/apply.py
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          echo '=== READ-ONLY PREFLIGHT AND BLADE COMPILE ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$PATCH"
+          echo '=== APPLY WITH BACKUPS AND ROLLBACK ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --apply' < "$PATCH"
+          echo '=== READ-ONLY POSTDEPLOY CHECKS ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/domains/assammotors.com/assam-erp-staging"
+          php -l app/Http/Controllers/Web/AdminJobCardPageController.php
+          php -l app/Http/Controllers/Web/StaffPortalController.php
+          php -l app/Services/EstimateService.php
+          grep -Fq AM_OPTIONAL_INSPECTION_20261201 app/Services/EstimateService.php
+          grep -Fq AM_OPTIONAL_INSPECTION_20261201 resources/views/job-cards/show.blade.php
+          grep -Fq AM_OPTIONAL_INSPECTION_20261201 app/Http/Controllers/Web/AdminDiagnosisStageController.php
+          php artisan route:list --path=erp/inspection-manager | grep -q 'inspection-manager/{job}'
+          php artisan route:list --path=erp/job-cards | grep -q 'job-cards'
+          echo 'OPTIONAL_INSPECTION_STAGING_SOURCE_AND_ROUTES_VERIFIED'
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-optional
