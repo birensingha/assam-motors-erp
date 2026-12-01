@@ -1,0 +1,89 @@
+name: Inspect Job Card Estimate Inspection Access Read Only
+on:
+  push:
+    branches: [feature/job-card-mandatory-start-inspection-20261201]
+    paths: ['.github/workflows/am-jc-estimate-inspection-readonly.yml']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-jc-estimate-inspection-readonly.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Read selected JC and Estimate view paths and inspection references
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-inspect
+            chmod 600 ~/.ssh/am-inspect
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-inspect -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          test -f "$ROOT/artisan"
+          cd "$ROOT"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          cc=Path('app/Http/Controllers/Web/AdminJobCardPageController.php')
+          lines=cc.read_text(errors='replace').splitlines()
+          for i,line in enumerate(lines):
+              if re.search(r'function\s+show\s*\(',line):
+                  stop=next((j for j in range(i+1,len(lines)) if re.search(r'(public|private|protected)\s+function\s+',lines[j])),len(lines))
+                  print('JC_SHOW_METHOD',i+1,stop)
+                  for j in range(i,stop):
+                      s=lines[j].rstrip()
+                      if re.search(r'(return view|inspection|estimate|\\$data\\[|\\$job|->id|status|route)',s,re.I):
+                          print('JC_SHOW_HINT',j+1,s[:250])
+                  break
+          file=Path('app/Http/Controllers/Web/AdminEstimatePageController.php')
+          if file.exists():
+              lines=file.read_text(errors='replace').splitlines()
+              print('ESTIMATE_CONTROLLER',len(lines))
+              for i,l in enumerate(lines):
+                  if re.search(r'function\s+(create|store|sendToJobCard)\s*\(',l):
+                      print('EST_METHOD',i+1,l.strip())
+                      for j in range(i+1,min(len(lines),i+90)):
+                          s=lines[j].strip()
+                          if j>i+3 and re.search(r'(public|private|protected)\s+function\s+',s): break
+                          if re.search(r'inspection|diagnosis|estimate_allowed|function|status|return view|return redirect|ValidationException|abort|is[A-Z]|gate',s,re.I):
+                              print('EST_HINT',j+1,s[:240])
+          for filename in ['resources/views/job-cards/show.blade.php','resources/views/job-cards/detail.blade.php','resources/views/estimates/form.blade.php']:
+              p=Path(filename)
+              if not p.exists():continue
+              lines=p.read_text(errors='replace').splitlines()
+              print('VIEW_FILE',filename,'LINES',len(lines))
+              hits=[i for i,s in enumerate(lines) if re.search(r'inspection|estimate|diagnosis|next.step|workflow|action|job.card',s,re.I)]
+              hit=[]
+              for i in hits:
+                  hit+=range(max(0,i-2),min(len(lines),i+3))
+              for i in sorted(set(hit))[:320]:
+                  line=lines[i].rstrip()
+                  if re.search(r'(password|secret|token|private.key)',line,re.I):line='[REDACTED]'
+                  print('VIEW_LINE',filename,i+1,line[:280])
+          PY
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-inspect
