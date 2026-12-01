@@ -100,6 +100,22 @@ jobs:
               if p.exists():
                   for i,s in enumerate(p.read_text(errors='replace').splitlines()[first-1:last],first):
                       print('STAFF_EXACT|'+fname+'|'+str(i)+'|'+s[:250])
+          print('=== INSPECTION GATE REFERENCES IN WORKFLOW ===')
+          for filename in [
+             'app/Services/RotWorkflowService.php',
+             'app/Services/EstimateService.php',
+             'app/Services/JobCardService.php',
+             'app/Http/Controllers/Web/AdminJobCardLifecyclePageController.php',
+             'app/Http/Controllers/Web/AdminJobCardPartIssueController.php',
+             'app/Http/Controllers/Web/AdminJobCardPageController.php',
+             'app/Http/Controllers/Web/StaffPortalController.php',
+          ]:
+              p=Path(filename)
+              if not p.exists():continue
+              lines=p.read_text(errors='replace').splitlines()
+              for i,s in enumerate(lines):
+                  if 'inspection_status' in s or ('inspection' in s.lower() and ('required' in s.lower() or 'first' in s.lower())):
+                      print('GATE',filename,i+1,s[:240])
           print('=== OPTIONAL UI AND STAFF DECISION SCAN ===')
           p=Path('resources/views/job-cards/show.blade.php')
           if p.exists():
