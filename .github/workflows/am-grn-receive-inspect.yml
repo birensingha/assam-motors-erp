@@ -1,0 +1,94 @@
+name: Inspect GRN Receive Job Card Customer Label (Read-only)
+on:
+  push:
+    branches: [feature/grn-receive-customer-name-20261201]
+    paths: ['.github/workflows/am-grn-receive-inspect.yml']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-grn-receive-inspect.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Inspect GRN views, controller source and schema without writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-grn-inspect
+            chmod 600 ~/.ssh/am-grn-inspect
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-grn-inspect -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          test -f "$ROOT/artisan"
+          cd "$ROOT"
+          echo '=== GRN ROUTE NAMES / ACTIONS ==='
+          php artisan route:list --json | php -r '
+            $routes=json_decode(stream_get_contents(STDIN),true);
+            if (!is_array($routes)) exit;
+            foreach($routes as $v) {
+              $tag=(string)($v["uri"]??"")." ".(string)($v["name"]??"")." ".(string)($v["action"]??"");
+              if(preg_match("/grn|goods.receipt|receiv(e|ing)|purchase.receive/i",$tag))
+                echo "ROUTE ".($v["method"]??"")." ".($v["uri"]??"")." NAME=".($v["name"]??"")." ACTION=".($v["action"]??"")."\n";
+            }'
+          echo '=== GRN SOURCE PATHS ==='
+          find app/Http/Controllers app/Services resources/views -type f \( -iname '*grn*' -o -iname '*receiv*' -o -iname '*purchase*' \) -print 2>/dev/null | head -115
+          echo '=== GRN VIEWS MATCHED FOR JOB CARD SELECT ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for base in ['resources/views','app/Http/Controllers/Web']:
+              files=list(Path(base).rglob('*.php'))
+              for f in files:
+                  rel=str(f)
+                  if not any(v in rel.lower() for v in ['grn','receiv','purchase']):
+                      continue
+                  data=f.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+                  matches=[i for i,s in enumerate(data) if re.search(r'job.?card|vehicle.?reg|vehicle.?no|customer.?name',s,re.I)]
+                  if not matches:continue
+                  print('FILE',rel,'LINES',len(data),'MATCHES',len(matches))
+                  positions=set()
+                  for i in matches[:27]:
+                      for j in range(max(i-2,0),min(i+3,len(data))):positions.add(j)
+                  for i in sorted(positions)[:155]:
+                      s=data[i]
+                      if re.search(r'password|secret|private_key|token|access_key',s,re.I):s='[REDACTED]'
+                      print('LINE',rel,i+1,s[:280])
+          PY
+          echo '=== RELEVANT TABLE COLUMNS ONLY ==='
+          php -d display_errors=0 <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app=require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          foreach(\Illuminate\Support\Facades\DB::select('SHOW TABLES') as $r){
+            $v=(array)$r;$name=(string)reset($v);
+            if(!preg_match('/grn|goods_receipt|purchase|job_cards|vehicle/', $name))continue;
+            echo 'TABLE='.$name.' COLUMNS='.implode(',',\Illuminate\Support\Facades\Schema::getColumnListing($name)).PHP_EOL;
+          }
+          PHP
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-grn-inspect
