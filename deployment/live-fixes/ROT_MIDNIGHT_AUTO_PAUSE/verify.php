@@ -31,7 +31,25 @@ if(DB::select("SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGE
 DB::beginTransaction();
 try {
  $rot=RotSession::query()->where('status','Running')->whereNotNull('start_time')->orderBy('id')->lockForUpdate()->first();
- if(!$rot){echo "ROT_SAVE_TEST_SKIPPED_NO_RUNNING_FIXTURE\n";return;}
+ if(!$rot){
+  // No active work: use a paused staging session only within the rollback.
+  $rot=RotSession::query()->where('status','Paused')
+   ->whereExists(function($q){
+    $q->selectRaw('1')->from('rot_mechanic_segments')
+      ->whereColumn('rot_mechanic_segments.rot_session_id','rot_sessions.id')
+      ->whereColumn('rot_mechanic_segments.staff_id','rot_sessions.staff_id')
+      ->whereNull('rot_mechanic_segments.ended_at')
+      ->whereNull('rot_mechanic_segments.running_started_at');
+   })->orderBy('id')->lockForUpdate()->first();
+  if(!$rot){echo "ROT_SAVE_TEST_SKIPPED_NO_SAFE_FIXTURE\n";return;}
+  $fixtureSegment=DB::table('rot_mechanic_segments')->where('rot_session_id',$rot->id)->whereNull('ended_at')->orderByDesc('id')->lockForUpdate()->first();
+  if(!$fixtureSegment || (int)$fixtureSegment->staff_id!==(int)$rot->staff_id || $fixtureSegment->running_started_at!==null){echo "ROT_SAVE_TEST_SKIPPED_NO_SAFE_SEGMENT\n";return;}
+  $fixtureStart=CarbonImmutable::now('Asia/Kolkata')->subDay()->setTime(20,0)->toDateTimeString();
+  DB::table('rot_sessions')->where('id',$rot->id)->update(['status'=>'Running','start_time'=>$fixtureStart]);
+  DB::table('rot_mechanic_segments')->where('id',$fixtureSegment->id)->update(['running_started_at'=>$fixtureStart]);
+  $rot->refresh();
+  echo "ROT_ROLLBACK_ONLY_SIMULATED_RUNNING_FIXTURE\n";
+ }
  $id=(string)$rot->id;
  $before=$rot->getRawOriginal();
  $segment=DB::table('rot_mechanic_segments')->where('rot_session_id',$id)->whereNull('ended_at')->orderByDesc('id')->lockForUpdate()->first();
