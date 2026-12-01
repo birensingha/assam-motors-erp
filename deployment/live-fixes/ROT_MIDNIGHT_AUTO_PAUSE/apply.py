@@ -22,9 +22,9 @@ method=r"""    // AM_ROT_MIDNIGHT_AUTO_PAUSE_V1: scheduler-only entry, no attend
             $rot = RotSession::query()->whereKey($sessionId)->lockForUpdate()->first();
             if (!$rot || $rot->status !== 'Running' || !$rot->start_time) return false;
             $now = CarbonImmutable::now('Asia/Kolkata');
-            // Use the same storage/time interpretation as existing ROT timing.
-            $start = CarbonImmutable::parse($rot->start_time, 'Asia/Kolkata')->setTimezone('Asia/Kolkata');
-            $cutoff = $start->startOfDay()->addDay();
+            // ROT writes local IST wall-clock timestamps to SQL datetime columns.
+            $start = CarbonImmutable::parse((string)$rot->getRawOriginal('start_time'), 'Asia/Kolkata');
+            $cutoff = self::midnightCutoff($start);
             if ($now->lt($cutoff)) return false;
             $delta = max(0, (int)$start->diffInSeconds($cutoff, false));
             $pauses = is_array($rot->pauses) ? $rot->pauses : [];
@@ -35,7 +35,7 @@ method=r"""    // AM_ROT_MIDNIGHT_AUTO_PAUSE_V1: scheduler-only entry, no attend
                 'note' => 'Automatic midnight IST cutoff; attendance unchanged.',
             ];
             // Finalize while start_time and Running status are still available.
-            $this->finalizeRunningSegmentSlice($rot, $cutoff, false);
+            $this->finalizeRunningSegmentSlice($rot, $cutoff, false, null, null, null, true);
             $rot->total_seconds = (int)$rot->total_seconds + $delta;
             $rot->status = 'Paused';
             $rot->start_time = null;
@@ -47,6 +47,11 @@ method=r"""    // AM_ROT_MIDNIGHT_AUTO_PAUSE_V1: scheduler-only entry, no attend
             $this->syncLabour($rot, false);
             return true;
         }, 3);
+    }
+
+    public static function midnightCutoff(CarbonImmutable $start): CarbonImmutable
+    {
+        return $start->setTimezone('Asia/Kolkata')->startOfDay()->addDay();
     }
 
     public function pauseMidnightOverdueRot(): int
@@ -69,6 +74,19 @@ method=r"""    // AM_ROT_MIDNIGHT_AUTO_PAUSE_V1: scheduler-only entry, no attend
 
 """
 s=s.replace(anchor,method+anchor,1)
+# Use raw IST wall-clock timestamps for the midnight-only segment calculation.
+a="        ?string $changedBy = null\n    ): void {"
+b="        ?string $changedBy = null,\n        bool $midnightCutoff = false\n    ): void {"
+assert s.count(a)==1
+s=s.replace(a,b,1)
+a="        $delta = $this->secondsSince($from, $now);"
+assert s.count(a)==1
+s=s.replace(a,"""        if ($midnightCutoff) {
+            $raw = $segment->getRawOriginal('running_started_at') ?: $rot->getRawOriginal('start_time');
+            $delta = $raw ? max(0, (int)CarbonImmutable::parse((string)$raw, 'Asia/Kolkata')->diffInSeconds($now, false)) : 0;
+        } else {
+            $delta = $this->secondsSince($from, $now);
+        }""",1)
 # Reserve the automatic reason so a manual user cannot forge it.
 guard="        if (($pauseReason === 'AUTO_CHECK_OUT') !== $trustedAutoCheckout) {"
 assert s.count(guard)==1
@@ -79,6 +97,10 @@ r+=r"""
 // AM_ROT_MIDNIGHT_AUTO_PAUSE_V1: every minute also catches delayed runs.
 Schedule::call(function (): void {
     app(\App\Services\RotWorkflowService::class)->pauseMidnightOverdueRot();
+    // Only the timestamp is stored; no staff or customer information.
+    if (file_put_contents(storage_path('app/rot-midnight-scheduler-heartbeat'), now('Asia/Kolkata')->toIso8601String(), LOCK_EX) === false) {
+        throw new \RuntimeException('ROT scheduler heartbeat write failed');
+    }
 })->name('assam-rot-midnight-auto-pause')->everyMinute()->timezone('Asia/Kolkata')->withoutOverlapping(5);
 """
 candidate={service:s,routes:r}
