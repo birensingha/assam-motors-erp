@@ -55,7 +55,7 @@ jobs:
                   print('JC_SHOW_METHOD',i+1,stop)
                   for j in range(i,stop):
                       s=lines[j].rstrip()
-                      if re.search(r'(return view|inspection|estimate|\\$data\\[|\\$job|->id|status|route)',s,re.I):
+                      if any(k in s.lower() for k in ['return view','inspection','estimate','$data[','$job','->id','status','route']):
                           print('JC_SHOW_HINT',j+1,s[:250])
                   break
           file=Path('app/Http/Controllers/Web/AdminEstimatePageController.php')
