@@ -96,6 +96,21 @@ jobs:
                       if any(v in text.lower() for v in ['password','secret','private_key','api_key']):text='[REDACTED]'
                       print('TARGET',filename,i+1,text[:290])
           PY
+          echo '=== GRN NEW RECEIPT METHOD DETAILS ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('app/Http/Controllers/Web/AdminProcurementGrnController.php')
+          arr=p.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+          for method in ['newReceipt','newPo','editReceipt']:
+              for i,line in enumerate(arr):
+                  if re.search(r'\bfunction\s+'+method+r'\s*\(',line):
+                      end=next((j for j in range(i+1,len(arr)) if re.search(r'\b(public|private|protected)\s+function\s+',arr[j])),len(arr))
+                      print('METHOD_SOURCE',method,i+1,end)
+                      for j in range(i,min(end,i+100)):
+                          print('M',method,j+1,arr[j][:260])
+                      break
+          PY
           echo '=== RELEVANT TABLE COLUMNS ONLY ==='
           php -d display_errors=0 <<'PHP'
           <?php
