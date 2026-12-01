@@ -1,7 +1,7 @@
 name: GRN Customer Name Display - STAGING
 on:
-  push:
-    branches: [feature/grn-receive-customer-name-20261201]
+  pull_request:
+    branches: [main]
     paths: ['.github/workflows/am-grn-customer-name-staging.yml']
 permissions:
   contents: read
@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   grn-customer-display:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/grn-receive-customer-name-20261201'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
