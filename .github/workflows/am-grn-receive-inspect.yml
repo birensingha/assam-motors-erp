@@ -77,6 +77,25 @@ jobs:
                       if re.search(r'password|secret|private_key|token|access_key',s,re.I):s='[REDACTED]'
                       print('LINE',rel,i+1,s[:280])
           PY
+          echo '=== GRN RECEIVE EXACT SOURCE SECTION ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          paths=[
+           ('app/Http/Controllers/Web/AdminProcurementGrnController.php',[(1,104),(400,450)]),
+           ('resources/views/procurement/receive.blade.php',[(1,100)]),
+           ('resources/views/procurement/grn-edit.blade.php',[(24,92)]),
+          ]
+          for filename,sections in paths:
+              f=Path(filename)
+              if not f.exists():continue
+              rows=f.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+              print('TARGET_FILE',filename,len(rows))
+              for a,b in sections:
+                  for i in range(a-1,min(len(rows),b)):
+                      text=rows[i]
+                      if any(v in text.lower() for v in ['password','secret','private_key','api_key']):text='[REDACTED]'
+                      print('TARGET',filename,i+1,text[:290])
+          PY
           echo '=== RELEVANT TABLE COLUMNS ONLY ==='
           php -d display_errors=0 <<'PHP'
           <?php
