@@ -1,0 +1,68 @@
+name: Install Mandatory First Inspection on STAGING
+on:
+  push:
+    branches: [feature/job-card-mandatory-start-inspection-20261201]
+    paths: ['.github/workflows/am-jc-first-inspection-deploy.yml']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-jc-first-inspection-deploy.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  staging-install:
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/job-card-mandatory-start-inspection-20261201')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify deployment patch syntax locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile deployment/live-fixes/AMJC_INSPECTION_FIRST_20261201/apply.py
+      - name: Validate existing STAGING code, backup, then deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-jc-deploy
+            chmod 600 ~/.ssh/am-jc-deploy
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-jc-deploy -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          PATCH=deployment/live-fixes/AMJC_INSPECTION_FIRST_20261201/apply.py
+          echo '=== DRY RUN / NO WRITES ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$PATCH"
+          echo '=== APPLY TO STAGING WITH BACKUPS ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --apply' < "$PATCH"
+          echo '=== READ ONLY PROOF OF NEW INSPECTION-FIRST REDIRECT ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          php -l app/Http/Controllers/Web/AdminJobCardPageController.php
+          grep -Fq 'AMJC_INSPECTION_FIRST_20261201' app/Http/Controllers/Web/AdminJobCardPageController.php
+          grep -Fq 'AMJC_INSPECTION_FIRST_20261201' resources/views/job-cards/form.blade.php
+          php artisan route:list --path=erp/inspection-manager | grep 'inspection-manager/{job}'
+          echo 'JOB_CARD_FIRST_INSPECTION_ROUTE_VERIFIED'
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-jc-deploy
