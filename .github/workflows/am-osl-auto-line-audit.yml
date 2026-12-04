@@ -1,0 +1,74 @@
+name: Audit OSL and Parts Purchase Auto Line (Read-only)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-osl-auto-line-audit.yml']
+permissions: {contents: read}
+concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
+jobs:
+  inspect:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Read-only inspect Parts and OSL Purchase row interaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am-osl-audit
+            chmod 600 ~/.ssh/am-osl-audit
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=24 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am-osl-audit -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=24 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          test -f "$ROOT/artisan"
+          cd "$ROOT"
+          echo '=== OSL PURCHASE ROUTE ==='
+          php artisan route:list --json | php -r '
+          $a=json_decode(stream_get_contents(STDIN),true);
+          if(!is_array($a))exit;
+          foreach($a as $x){
+            $v=(string)($x["uri"]??"")." ".(string)($x["name"]??"")." ".(string)($x["action"]??"");
+            if(preg_match("/osl.purchase|purchases.create|purchase.entry|outside.labour/i",$v))
+              echo "ROUTE ".($x["method"]??"")." ".($x["uri"]??"")." ".($x["name"]??"")." ".($x["action"]??"")."\n";
+          }'
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          dirs=[Path('resources/views'),Path('public/js'),Path('app/Http/Controllers/Web')]
+          for directory in dirs:
+              if not directory.exists():continue
+              for p in directory.rglob('*'):
+                  if not p.is_file() or p.suffix not in ('.php','.js'):continue
+                  f=str(p).lower()
+                  if not any(k in f for k in ('osl','purchase')):continue
+                  if not any(k in f for k in ('create','form','entry','purchase','osl')):continue
+                  lines=p.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+                  found=[i for i,s in enumerate(lines) if re.search(r'add.line|add.row|append.child|insert.row|auto.add|last.row|new.line|data-line|rowTemplate|rowCount|work.description|quantity|osl.master',s,re.I)]
+                  if not found:continue
+                  print('MATCH_FILE',p,'LINES',len(lines),'HITS',len(found))
+                  for i in found[:28]:
+                      line=lines[i]
+                      if re.search(r'password|secret|private.key|token',line,re.I):line='[REDACTED]'
+                      print('HINT',p,i+1,line[:250])
+          PY
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am-osl-audit
