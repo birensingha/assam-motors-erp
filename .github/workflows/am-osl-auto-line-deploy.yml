@@ -1,0 +1,68 @@
+name: Deploy OSL Purchase Auto Next Line - STAGING
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-osl-auto-line-deploy.yml']
+permissions: {contents: read}
+concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
+jobs:
+  install-staging:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/osl-purchase-auto-next-line-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check installer syntax
+        run: python3 -m py_compile deployment/live-fixes/AM279_OSL_AUTO_LINE/apply.py
+      - name: Dry run, backup and install OSL automatic next row to staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am279
+            chmod 600 ~/.ssh/am279
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=24 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am279 -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=24 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          INSTALLER=deployment/live-fixes/AM279_OSL_AUTO_LINE/apply.py
+          echo '=== DRY RUN — NO CHANGES ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$INSTALLER"
+          echo '=== BACKUP-SAFE STAGING APPLY ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --apply' < "$INSTALLER"
+          echo '=== POSTDEPLOY VERIFICATION — READ-ONLY ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/domains/assammotors.com/assam-erp-staging"
+          grep -Fq 'AM279_OSL_ALWAYS_READY_LINE_20261204' resources/views/purchases/osl-create.blade.php
+          grep -Fq "body.querySelectorAll('.osl-line[data-am-osl-auto-blank=" resources/views/purchases/osl-create.blade.php
+          grep -Fq "if(body.lastElementChild===row && body.children.length<50)" resources/views/purchases/osl-create.blade.php
+          php artisan route:list --json | php -r '
+             $a=json_decode(stream_get_contents(STDIN),true);
+             $ok=false;
+             foreach((array)$a as $route){
+               $s=(string)($route["uri"]??"")." ".(string)($route["name"]??"")." ".(string)($route["action"]??"");
+               if(preg_match("/osl.*purchase|purchase.*osl|outside.labour/i",$s)){
+                 echo "OSL_ROUTE ".($route["method"]??"")." ".($route["uri"]??"")." ".($route["name"]??"")."\n";
+                 $ok=true;
+               }
+             }
+             if(!$ok) exit(2);
+          '
+          echo 'AM279_OSL_AUTO_LINE_STAGING_VERIFIED'
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/am279
