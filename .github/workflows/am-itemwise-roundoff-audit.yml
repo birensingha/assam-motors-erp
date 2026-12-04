@@ -70,7 +70,7 @@ jobs:
           sections=[
             ('app/Http/Controllers/Web/AdminPurchaseReturnItemwiseController.php',[(174,275)]),
             ('app/Http/Controllers/Web/AdminPurchaseReturnController.php',[(191,225),(272,342)]),
-            ('resources/views/purchase-returns/itemwise.blade.php',[(115,159),(160,182),(275,407)]),
+            ('resources/views/purchase-returns/itemwise.blade.php',[(115,159),(160,200),(248,290)]),
             ('resources/views/purchase-returns/create.blade.php',[(1,155)]),
           ]
           for filename,ranges in sections:
