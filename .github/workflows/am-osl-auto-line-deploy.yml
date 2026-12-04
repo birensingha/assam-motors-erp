@@ -64,5 +64,24 @@ jobs:
           '
           echo 'AM279_OSL_AUTO_LINE_STAGING_VERIFIED'
           REMOTE
+          echo '=== CHECK MAIN OSL ENTRY JAVASCRIPT PARSES ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 -' <<'PY' > /tmp/am279-osl-main.js
+          from pathlib import Path
+          p=Path.home()/'domains/assammotors.com/assam-erp-staging/resources/views/purchases/osl-create.blade.php'
+          text=p.read_text(encoding='utf-8',errors='surrogateescape')
+          marker='function addLine(data={},autoBlank=false)'
+          point=text.index(marker)
+          start=text.rfind('<script>',0,point)
+          end=text.index('</script>',point)
+          if start<0 or end<0:raise SystemExit('MAIN_OSL_JS_NOT_FOUND')
+          js=text[start+len('<script>'):end]
+          js=js.replace("@json(old('lines', []))","[]")
+          js=js.replace("@json($presetJobId)","0")
+          if '@json(' in js:raise SystemExit('UNREPLACED_BLADE_JS')
+          print(js)
+          PY
+          node --check /tmp/am279-osl-main.js
+          rm -f /tmp/am279-osl-main.js
+          echo 'AM279_OSL_MAIN_JS_SYNTAX_OK'
       - if: always()
         run: rm -f ~/.ssh/am279
