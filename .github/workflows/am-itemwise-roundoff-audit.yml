@@ -64,6 +64,26 @@ jobs:
                   if re.search(r'password|secret|private.key|api.key|token',line,re.I):line='[REDACTED]'
                   print('SOURCE|'+fn+'|'+str(i+1)+'|'+line[:260])
           PY
+          echo '=== EXACT STORE / ROUNDING / JS TOTAL BLOCKS ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          sections=[
+            ('app/Http/Controllers/Web/AdminPurchaseReturnItemwiseController.php',[(174,275)]),
+            ('app/Http/Controllers/Web/AdminPurchaseReturnController.php',[(191,225),(272,342)]),
+            ('resources/views/purchase-returns/itemwise.blade.php',[(115,159),(160,182),(275,407)]),
+            ('resources/views/purchase-returns/create.blade.php',[(1,155)]),
+          ]
+          for filename,ranges in sections:
+              p=Path(filename)
+              if not p.exists():continue
+              lines=p.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+              for a,b in ranges:
+                  print('RANGE',filename,a,b)
+                  for i in range(a-1,min(len(lines),b)):
+                      line=lines[i]
+                      if any(x in line.lower() for x in ['password','secret','api_key']):line='[REDACTED]'
+                      print('R|'+filename+'|'+str(i+1)+'|'+line[:260])
+          PY
           echo '=== ROUTES ==='
           php artisan route:list --json | php -r '
           $a=json_decode(stream_get_contents(STDIN),true);
