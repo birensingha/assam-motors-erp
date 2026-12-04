@@ -1,0 +1,67 @@
+name: Deploy Itemwise Credit Note Manual Round Off - STAGING
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-itemwise-roundoff-deploy.yml']
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  staging-install:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/itemwise-credit-note-manual-roundoff-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Python syntax preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile deployment/live-fixes/AM278_ITEMWISE_MANUAL_ROUNDOFF/apply.py
+      - name: Read-only STAGING source preflight, then backup-safe installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/am278
+            chmod 600 ~/.ssh/am278
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=24 -o StrictHostKeyChecking=accept-new -i ~/.ssh/am278 -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=24 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          PATCH=deployment/live-fixes/AM278_ITEMWISE_MANUAL_ROUNDOFF/apply.py
+          echo '=== CANDIDATE PHP AND BLADE COMPILE / NO APP WRITE ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$PATCH"
+          echo '=== APPLY BACKUP-PROTECTED APP SOURCE CHANGE / NO DB WRITE ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --apply' < "$PATCH"
+          echo '=== READ-ONLY VERIFICATION ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/domains/assammotors.com/assam-erp-staging"
+          php -l app/Http/Controllers/Web/AdminPurchaseReturnItemwiseController.php
+          php -l app/Http/Controllers/Web/AdminPurchaseReturnController.php
+          grep -Fq 'AM278_ITEMWISE_MANUAL_ROUNDOFF_20261204' resources/views/purchase-returns/itemwise.blade.php
+          grep -Fq 'AM278_ITEMWISE_MANUAL_ROUNDOFF_20261204' app/Http/Controllers/Web/AdminPurchaseReturnItemwiseController.php
+          grep -Fq 'AM278_ITEMWISE_MANUAL_ROUNDOFF_20261204' app/Http/Controllers/Web/AdminPurchaseReturnController.php
+          php artisan route:list --path=erp/purchase-returns | grep -q 'purchase-returns/itemwise'
+          echo 'AM278_ITEMWISE_MANUAL_ROUNDOFF_SOURCE_AND_ROUTE_VERIFIED'
+          REMOTE
+      - name: Remove temporary key
+        if: always()
+        run: rm -f ~/.ssh/am278
