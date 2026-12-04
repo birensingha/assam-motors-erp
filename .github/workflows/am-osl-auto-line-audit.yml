@@ -69,6 +69,25 @@ jobs:
                       if re.search(r'password|secret|private.key|token',line,re.I):line='[REDACTED]'
                       print('HINT',p,i+1,line[:250])
           PY
+          echo '=== EXACT OSL FORM AND PART PURCHASE AUTOROW IMPLEMENTATION ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          files=[
+            ('resources/views/purchases/osl-create.blade.php',[(98,160),(175,310),(312,340),(355,435),(435,520)]),
+            ('public/js/purchase-entry.js',[(580,695)]),
+            ('public/js/am232-osl-purchase.js',[(1,149)]),
+          ]
+          for name,sections in files:
+              p=Path(name)
+              if not p.exists():continue
+              lines=p.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+              for a,b in sections:
+                  print('SECTION',name,a,b)
+                  for i in range(a-1,min(b,len(lines))):
+                      s=lines[i]
+                      if any(k in s.lower() for k in ['secret','private_key','password']):s='[REDACTED]'
+                      print('SRC|'+name+'|'+str(i+1)+'|'+s[:270])
+          PY
           REMOTE
       - if: always()
         run: rm -f ~/.ssh/am-osl-audit
