@@ -64,6 +64,17 @@ class InvitationFlowSafetyTests(unittest.TestCase):
         self.assertIn("company scope", self.contract)
         self.assertNotIn("AmEngagementLedger", self.contract)
 
+    def test_unverified_scope_and_opt_in_are_not_misleading_404s(self):
+        self.assertIn("config('am245.verified_single_company_scope', false) === true", self.controller)
+        self.assertIn("config('am245.verified_customer_opt_in_column') === 'whatsapp_opt_in_at'", self.controller)
+        self.assertIn("503, 'WhatsApp feedback setup pending:", self.controller)
+        self.assertIn('aria-disabled="true"', self.action)
+        self.assertIn('Setup Pending', self.action)
+        self.assertIn("No message was sent.", self.action)
+        # Reject bypasses: POST may not be enabled merely by operator checkbox.
+        self.assertIn("$source->forJobCard($jobCardId)", self.controller)
+        self.assertIn("($c['messaging_permitted'] ?? null) === true", self.controller)
+
     def test_no_raw_token_or_phone_in_database_schema(self):
         for field in ("'token_hash'", "'job_card_id'", "'responded_at'",
                       "'expires_at'", "'requested_by'", "'feedback_id'"):
