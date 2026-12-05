@@ -8,10 +8,19 @@ a=p.parse_args()
 root=a.root.resolve()
 if not (root/"artisan").is_file() or "staging" not in str(root).lower(): raise SystemExit("STOP: verified staging Laravel root required")
 controller=root/"app/Http/Controllers/Web/AdminJobCardLifecyclePageController.php"
-views=[v for v in (root/"resources/views").rglob("*.blade.php") if "FIX46_WEB_JOBCARD_LIFECYCLE_INVOICE" in v.read_text() and "erp.job-cards.lifecycle.wip" in v.read_text()]
+views=[]
+for candidate in (root/"resources/views").rglob("*.blade.php"):
+    raw=candidate.read_bytes()
+    if b"FIX46_WEB_JOBCARD_LIFECYCLE_INVOICE" in raw and b"erp.job-cards.lifecycle.wip" in raw:
+        views.append(candidate)
 if len(views)!=1: raise SystemExit("STOP: lifecycle view not uniquely identified")
 view=views[0]
-c=controller.read_text(); v=view.read_text()
+# Surrogate escape preserves original non-UTF-8 bytes and line endings exactly.
+def decode_file(path):
+    return path.read_bytes().decode("utf-8", errors="surrogateescape")
+def encode_file(path, content):
+    path.write_bytes(content.encode("utf-8", errors="surrogateescape"))
+c=decode_file(controller); v=decode_file(view)
 marker="AM_RETURN_WIP_20261205"
 if marker in c or marker in v: raise SystemExit("STOP: existing or partial patch; inspect manually")
 def once(s,old,new):
@@ -54,7 +63,7 @@ v=once(v,"        @if($amLifeStage==='WORK_COMPLETE')","""        {{-- AM_RETURN
 
         @if($amLifeStage==='WORK_COMPLETE')""")
 with tempfile.TemporaryDirectory() as tmp:
-    f=pathlib.Path(tmp)/"controller.php"; f.write_text(c)
+    f=pathlib.Path(tmp)/"controller.php"; encode_file(f,c)
     subprocess.run(["php","-l",str(f)],check=True)
 print("PASS: source anchors and PHP syntax; no runtime or database test performed.")
 if not a.apply: raise SystemExit(0)
@@ -62,7 +71,7 @@ backup=pathlib.Path(tempfile.mkdtemp(prefix="am-return-wip-backup-",dir=str(root
 for f in (controller,view):
     dest=backup/f.relative_to(root); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(f,dest)
 try:
-    controller.write_text(c); view.write_text(v)
+    encode_file(controller,c); encode_file(view,v)
     subprocess.run(["php","artisan","view:clear"],cwd=root,check=True)
 except BaseException:
     for f in (controller,view): shutil.copy2(backup/f.relative_to(root),f)
