@@ -8,7 +8,7 @@ namespace App\Support;
  */
 final class AmJobCardFeedbackInvite
 {
-    public static function compose(string $customerName, string $jobCardRef, string $vehiclePlate, string $feedbackUrl): string
+    public static function compose(string $customerName, string $jobCardRef, string $vehiclePlate, string $feedbackUrl, ?string $googleReviewUrl = null): string
     {
         $customerName = trim($customerName);
         $jobCardRef = trim($jobCardRef);
@@ -31,10 +31,21 @@ final class AmJobCardFeedbackInvite
                 throw new \InvalidArgumentException('Control characters not allowed');
             }
         }
+        // Show Google's public-review link to ALL customers, regardless of
+        // rating or whether they completed the private feedback form.
+        $googleMessage = '';
+        if ($googleReviewUrl !== null) {
+            if ($googleReviewUrl !== 'https://g.page/r/CSUdSCxd1GDTEBM/review') {
+                throw new \InvalidArgumentException('Unrecognised Assam Motors Google review URL');
+            }
+            $googleMessage = "Please share your honest Google review (any rating): "
+                .$googleReviewUrl."\n\n";
+        }
         return "Namaskar {$customerName} Ji,\n\n"
             ."Thank you for choosing Assam Motors. Your vehicle {$vehiclePlate} "
             ."(Job Card {$jobCardRef}) has been serviced.\n\n"
-            ."Please share your service feedback: {$feedbackUrl}\n\n"
+            .$googleMessage
+            ."You can also share private service feedback: {$feedbackUrl}\n\n"
             ."ASSAM MOTORS, Guwahati\nhttps://assammotors.com";
     }
 }
