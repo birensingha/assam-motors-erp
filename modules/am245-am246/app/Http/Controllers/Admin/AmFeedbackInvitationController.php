@@ -21,6 +21,13 @@ class AmFeedbackInvitationController extends Controller
             'consent' => ['accepted'],
         ]);
         $jobCardId = (int)$v['job_card_id'];
+        // This is a configuration problem, not a missing Job Card (404).
+        // Fail closed until company scope AND independent customer opt-in
+        // have been reviewed. No invitation row or WhatsApp redirect occurs.
+        abort_unless(config('am245.verified_single_company_scope', false) === true,
+            503, 'WhatsApp feedback setup pending: company scope not verified');
+        abort_unless(config('am245.verified_customer_opt_in_column') === 'whatsapp_opt_in_at',
+            503, 'WhatsApp feedback setup pending: customer opt-in not configured');
         // The deployed adapter must query the real ERP with tenant/company scope.
         $c = $source->forJobCard($jobCardId);
         abort_unless(is_array($c), 404, 'Job Card not found');
