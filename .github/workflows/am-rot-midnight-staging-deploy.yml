@@ -3,7 +3,9 @@ name: ROT Midnight Read Guard STAGING Deployment
 on:
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/am-rot-midnight-staging-deploy.yml']
+    paths:
+      - '.github/workflows/am-rot-midnight-staging-deploy.yml'
+      - 'deployment/live-fixes/AM_ROT_MIDNIGHT_READ_GUARD_20261205/apply.py'
 permissions: {contents: read}
 concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
 jobs:
