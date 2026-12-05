@@ -19,6 +19,12 @@
 <body>
 <main>
     <h1>ASSAM MOTORS</h1>
+    <p><a href="{{ config('am245.google_review_url') }}" target="_blank" rel="noopener noreferrer"
+          style="display:inline-block;background:#0b4f87;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">
+      Write an honest Google Review
+    </a></p>
+    <p><small>Google reviews are public and submitted on Google, not this private form.
+    Any rating or experience is welcome; this option is available to every customer.</small></p>
     @if($submitted)
         <h2>Thank you for your feedback</h2>
         <p>Your response has been recorded successfully.</p>
