@@ -7,7 +7,7 @@ on:
       - 'deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/verify-save.php'
   workflow_dispatch:
 permissions: {contents: read}
-concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
+concurrency: {group: assam-motors-osl-save-ui-repair, cancel-in-progress: false}
 jobs:
   audit:
     runs-on: ubuntu-latest
