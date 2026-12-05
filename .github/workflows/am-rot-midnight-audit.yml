@@ -107,6 +107,33 @@ jobs:
           crontab -l >/dev/null 2>&1 && echo 'USER_CRONTAB_EXISTS' || echo 'USER_CRONTAB_MISSING_OR_UNREADABLE'
           echo '=== LIVE/STAGING LARAVEL ROOT CANDIDATES (PATH ONLY) ==='
           find "$HOME/domains/assammotors.com" -maxdepth 5 -name artisan -type f -print 2>/dev/null | head -20
+          echo '=== ROT DISPLAY PATHS READ-ONLY ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          checks={
+             'app/Http/Controllers/Web/AdminJobCardPageController.php':['show'],
+             'app/Http/Controllers/Web/StaffPortalController.php':['index','dashboard','rots','rot','show'],
+             'app/Services/StaffDashboardService.php':['build','get','dashboard','rotRows','rots'],
+             'app/Http/Controllers/Api/V1/StaffDashboardController.php':['rots','rot','dashboard'],
+             'app/Http/Controllers/Api/V1/OwnerWorkshopController.php':['dashboard','summary','rotAction','rotReopen'],
+             'app/Services/RotWorkflowService.php':['start','resume'],
+          }
+          for filename,names in checks.items():
+              f=Path(filename)
+              if not f.exists():continue
+              rows=f.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+              for name in names:
+                  found=[i for i,l in enumerate(rows) if re.search(r'\bfunction\s+'+re.escape(name)+r'\s*\(',l)]
+                  for i in found[:1]:
+                      end=next((j for j in range(i+1,len(rows)) if re.search(r'\b(public|protected|private)\s+function\s+',rows[j])),len(rows))
+                      stop=min(i+65,end)
+                      print('METHOD',filename,name,i+1,stop)
+                      for k in range(i,stop):
+                          v=rows[k]
+                          if re.search(r'password|secret|token|private.?key',v,re.I):v='[REDACTED]'
+                          print('DISPLAY|'+filename+'|'+name+'|'+str(k+1)+'|'+v[:205])
+          PY
           echo '=== ROT TABLE SCHEMAS & ANON COUNTS ==='
           php -d display_errors=0 <<'PHP'
           <?php
