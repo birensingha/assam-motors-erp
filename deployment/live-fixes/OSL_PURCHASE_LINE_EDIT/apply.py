@@ -77,7 +77,7 @@ s=once(s,"        try { $this->assertSafe($lines,$batchNo); }\n        catch(Val
 # Avoid N+1 and allow eligible older job cards; build a set once, preserve current billing display.
 s=once(s,"""        $jobs=DB::table('job_cards')->whereNotIn('status',['cancelled'])
             ->orderByDesc('id')->limit(200)->get(['id','job_no','customer_name','vehicle_reg_no']);""","""        $jobsQuery=DB::table('job_cards as j')->whereRaw("LOWER(TRIM(j.status)) NOT IN ('cancelled','closed','invoiced')")
-            ->whereNull('j.invoice_id')->whereExists(function($q){
+            ->where(function($q){$q->whereNull('j.invoice_id')->orWhere('j.invoice_id',0);})->whereExists(function($q){
                 $q->selectRaw('1')->from('job_card_labour as l')->whereColumn('l.job_card_id','j.id')
                     ->whereRaw("UPPER(COALESCE(l.mechanic_name,''))='OSL'")->where('l.billing_included',1)
                     ->whereNotExists(function($p){
@@ -144,7 +144,7 @@ s=once(s,"            if(isset($used[$line->id]))continue;","""            if(is
             if(in_array((int)$line->id,$protectedIds,true))throw ValidationException::withMessages(['lines'=>'Protected OSL line cannot be removed from this bill.']);""")
 # UI: render protected row values as immutable controls with canonical hidden values.
 v=old[view]
-v=once(v,'$labourForJs=$labour->map','$labourForJs=$eligibleLabour->map')
+v=once(v,'$labourForJs=$labour->map','$billHeader=$header?:$anchor;\n$labourForJs=$eligibleLabour->map')
 v=once(v,'  @if($blocked)\n    <div class="am241-error" role="alert">','''  {{-- AM_OSL_LINE_LEVEL_EDIT_V1 --}}
   @if(!$blocked && $protectedIds)
     <div class="am241-note"><strong>Line-wise protection:</strong> Invoice-linked lines and bill header are retained. Other OSL lines can be edited, removed or added.</div>
@@ -152,10 +152,10 @@ v=once(v,'  @if($blocked)\n    <div class="am241-error" role="alert">','''  {{--
   @if($blocked)
     <div class="am241-error" role="alert">''')
 v=once(v,'<label>Vendor *<select name="vendor_id" required>','''<label>Vendor *
-          @if($protectedIds)<input type="hidden" name="vendor_id" value="{{ $anchor->vendor_id }}">@endif
+          @if($protectedIds)<input type="hidden" name="vendor_id" value="{{ $billHeader->vendor_id }}">@endif
           <select name="vendor_id" required @if($protectedIds) disabled @endif>''')
-v=once(v,'name="purchase_date" value="{{ old(\'purchase_date\',substr((string)$anchor->purchase_date,0,10)) }}" required','name="purchase_date" value="{{ $protectedIds ? substr((string)$anchor->purchase_date,0,10) : old(\'purchase_date\',substr((string)$anchor->purchase_date,0,10)) }}" required @if($protectedIds) readonly @endif')
-v=once(v,'value="{{ old(\'supplier_invoice\',$anchor->supplier_invoice) }}" placeholder','value="{{ $protectedIds ? $anchor->supplier_invoice : old(\'supplier_invoice\',$anchor->supplier_invoice) }}" @if($protectedIds) readonly @endif placeholder')
+v=once(v,'name="purchase_date" value="{{ old(\'purchase_date\',substr((string)$anchor->purchase_date,0,10)) }}" required','name="purchase_date" value="{{ $protectedIds ? substr((string)$billHeader->purchase_date,0,10) : old(\'purchase_date\',substr((string)$anchor->purchase_date,0,10)) }}" required @if($protectedIds) readonly @endif')
+v=once(v,'value="{{ old(\'supplier_invoice\',$anchor->supplier_invoice) }}" placeholder','value="{{ $protectedIds ? $billHeader->supplier_invoice : old(\'supplier_invoice\',$anchor->supplier_invoice) }}" @if($protectedIds) readonly @endif placeholder')
 v=once(v,'<tr class="am241-line" data-existing="1">','''@if(in_array((int)$line->id,$protectedIds,true))
             <tr class="am241-line" data-existing="1" data-protected="1" style="background:#f5f7fa">
               <td class="am241-number">{{ $i+1 }}</td>
@@ -184,7 +184,7 @@ v=once(v,'<tr class="am241-line" data-existing="1">','''@if(in_array((int)$line-
             <tr class="am241-line" data-existing="1">''')
 v=once(v,"            </tr>\n          @endforeach","            </tr>\n            @endif\n          @endforeach")
 v=once(v,'<textarea name="notes" maxlength="800"','<textarea name="notes" @if($protectedIds) readonly @endif maxlength="800"')
-v=once(v,"{{ old('notes',$anchor->notes) }}","{{ $protectedIds ? $anchor->notes : old('notes',$anchor->notes) }}")
+v=once(v,"{{ old('notes',$anchor->notes) }}","{{ $protectedIds ? $billHeader->notes : old('notes',$anchor->notes) }}")
 # Whole bill void remains independently blocked.
 start=v.index('<div class="am241-void">');end=v.index('<template id="am241-new-line">')
 v=v[:start]+v[start:end].replace('$blocked','$voidBlocked')+v[end:]
