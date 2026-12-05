@@ -37,12 +37,9 @@ final class Am245HostingerFeedbackInvitationSource implements AmFeedbackInvitati
         if (!$row) return null;
 
         $status = strtolower(trim((string) $row->status));
-        $public = strtolower(trim((string) $row->customer_public_status));
-        $finished = in_array($status, ['closed', 'invoiced'], true)
-            || ($status === 'completed' && (
-                str_contains($public, 'quality check passed')
-                || str_contains($public, 'ready for delivery')
-            ));
+        // Reviews are requested only AFTER Job Card Close, not merely QC PASS
+        // or Ready for Delivery. Invoiced JCs remain eligible after closure.
+        $finished = in_array($status, ['closed', 'invoiced'], true);
 
         // Actual attached source does not establish an opt-in column.
         // Enable only after the deployed customer consent policy is reviewed.
