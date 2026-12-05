@@ -6,6 +6,7 @@ use App\Models\ErpAuthUser;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use App\Support\Am245WhatsAppContact;
 
 /**
  * Hostinger Job Card, Customer and Vehicle schema adapter.
@@ -52,6 +53,27 @@ final class Am245HostingerFeedbackInvitationSource implements AmFeedbackInvitati
             $consented = DB::table('am_customer_master')
                 ->where('id', $row->customer_id)
                 ->whereNotNull('whatsapp_opt_in_at')->exists();
+        }
+
+        // The newest scoped audit event controls consent. Revoke always wins
+        // when it is most recent; if the customer phone changed, the old grant
+        // cannot authorise contact with the new number.
+        if (config('am245.verified_whatsapp_consent_source') === 'audited_events'
+            && Schema::hasTable('am245_whatsapp_consent_events')) {
+            $currentPhone = Am245WhatsAppContact::normalise((string) $row->phone);
+            if ($currentPhone !== null) {
+                $latest = DB::table('am245_whatsapp_consent_events')
+                    ->where('customer_id', $row->customer_id)
+                    ->where('channel', 'service_feedback')
+                    ->orderByDesc('id')
+                    ->first(['action', 'phone_fingerprint']);
+                $consented = $latest
+                    && $latest->action === 'grant'
+                    && hash_equals((string) $latest->phone_fingerprint,
+                        Am245WhatsAppContact::fingerprint($currentPhone));
+            } else {
+                $consented = false;
+            }
         }
 
         return [
