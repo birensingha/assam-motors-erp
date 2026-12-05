@@ -24,14 +24,37 @@ v=once(old[ledger],"""            ->where(function($w)use($master,$ids){
                 $w->where('jl.rot_code',(string)$master->osl_code);
                 if($ids)$w->orWhereIn('jl.id',array_unique($ids));
             });""","""            // AM_OSL_ITEM_LEDGER_RELINK_V1: supplier link cannot override a
-            // recognized customer billing code. Legacy rows may use a unique
-            // exact description, or a purchase link only when neither identity exists.
+            // recognized customer billing code. For previously edited rows,
+            // use unique current description ONLY with matching edit audit evidence.
+            // Historical invoice/purchase records remain untouched.
             ->where(function($w)use($master,$ids){
-                $w->where('jl.rot_code',(string)$master->osl_code);
-                $w->orWhere(function($legacy)use($master,$ids){
-                    $legacy->whereNotExists(function($known){
-                        $known->selectRaw('1')->from('workshop_osl_master as om')
-                            ->whereColumn('om.osl_code','jl.rot_code');
+                $auditMismatch=static function($q){
+                    $q->selectRaw('1')->from('job_card_change_audits as ca')
+                        ->whereColumn('ca.entity_id','jl.id')->whereColumn('ca.job_card_id','jl.job_card_id')
+                        ->where('ca.entity_type','JOB_CARD_LABOUR')->where('ca.action','OSL_EDIT_FIX55')
+                        ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(ca.after_json) THEN ca.after_json ELSE '{}' END,'$.rot_code'))=jl.rot_code")
+                        ->whereRaw("LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(ca.after_json) THEN ca.after_json ELSE '{}' END,'$.description'))))=LOWER(TRIM(jl.description))")
+                        ->whereRaw("LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(ca.before_json) THEN ca.before_json ELSE '{}' END,'$.description'))))<>LOWER(TRIM(jl.description))")
+                        ->whereExists(function($replacement){
+                            $replacement->selectRaw('1')->from('workshop_osl_master as replacement')
+                                ->whereRaw('LOWER(TRIM(replacement.osl_name))=LOWER(TRIM(jl.description))')
+                                ->whereRaw("COALESCE(replacement.osl_code,'')<>COALESCE(jl.rot_code,'')")
+                                ->whereNotExists(function($duplicate){
+                                    $duplicate->selectRaw('1')->from('workshop_osl_master as duplicate')
+                                        ->whereColumn('duplicate.id','<>','replacement.id')
+                                        ->whereRaw('LOWER(TRIM(duplicate.osl_name))=LOWER(TRIM(jl.description))');
+                                });
+                        });
+                };
+                $w->where(function($code)use($master,$auditMismatch){
+                    $code->where('jl.rot_code',(string)$master->osl_code)->whereNotExists($auditMismatch);
+                });
+                $w->orWhere(function($legacy)use($master,$ids,$auditMismatch){
+                    $legacy->where(function($unresolved)use($auditMismatch){
+                        $unresolved->whereNotExists(function($known){
+                            $known->selectRaw('1')->from('workshop_osl_master as om')
+                                ->whereColumn('om.osl_code','jl.rot_code');
+                        })->orWhereExists($auditMismatch);
                     });
                     $legacy->where(function($match)use($master,$ids){
                         $match->where(function($name)use($master){
