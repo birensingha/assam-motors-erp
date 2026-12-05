@@ -29,7 +29,7 @@ assert "mybusiness.googleapis.com/v4/accounts/" in source
 assert "ctype_digit(" in source
 assert "->get($url," in source
 assert "DB::" not in source and "Schema::" not in source
-assert "'google_reviews_client_secret'" in source
+assert "config('am245.google_reviews_client_secret')" in source
 assert "array_slice($items, 0, 30)" in source
 assert "'can:manage-customer-engagement'" in route
 assert "'google-reviews'" in route
