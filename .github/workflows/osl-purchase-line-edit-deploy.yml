@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/osl-purchase-line-edit-deploy.yml'
       - 'deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/apply.py'
+      - 'deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/verify.php'
   workflow_dispatch:
 permissions: {contents: read}
 concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
@@ -23,6 +24,7 @@ jobs:
       - name: Validate scripts
         run: |
           python3 -m py_compile deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/apply.py
+          php -l deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/verify.php
       - name: Prepare staging SSH
         shell: bash
         run: |
@@ -54,7 +56,7 @@ jobs:
             SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/OSL_LINE_EDIT_DEPLOY"'
-          "${SCP[@]}" deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/apply.py  "$REMOTE:~/OSL_LINE_EDIT_DEPLOY/"
-          "${SSH[@]}" "$REMOTE" "python3 ~/OSL_LINE_EDIT_DEPLOY/apply.py check '$ROOT' && python3 ~/OSL_LINE_EDIT_DEPLOY/apply.py apply '$ROOT'"
+          "${SCP[@]}" deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/apply.py deployment/live-fixes/OSL_PURCHASE_LINE_EDIT/verify.php "$REMOTE:~/OSL_LINE_EDIT_DEPLOY/"
+          "${SSH[@]}" "$REMOTE" "python3 ~/OSL_LINE_EDIT_DEPLOY/apply.py check '$ROOT' && python3 ~/OSL_LINE_EDIT_DEPLOY/apply.py apply '$ROOT' && cd '$ROOT' && php ~/OSL_LINE_EDIT_DEPLOY/verify.php"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
