@@ -73,6 +73,40 @@ jobs:
                       if re.search(r'password|secret|token|private.key|api.key',l,re.I):l='[REDACTED]'
                       print('HINT',i+1,l[:230])
           PY
+          echo '=== ROT PAUSE AND SCHEDULER SOURCE ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          for filename,spans in [
+           ('app/Services/RotWorkflowService.php',[(118,220),(225,265)]),
+           ('routes/console.php',[(1,35)]),
+           ('bootstrap/app.php',[(1,80)]),
+          ]:
+              f=Path(filename)
+              if not f.exists():continue
+              lines=f.read_text(encoding='utf-8',errors='surrogateescape').splitlines()
+              for a,b in spans:
+                  print('EXACT_SOURCE',filename,a,b)
+                  for i in range(a-1,min(b,len(lines))):
+                      v=lines[i]
+                      if any(x in v.lower() for x in ['password','secret','private_key','api_key']):v='[REDACTED]'
+                      print('EXACT|'+filename+'|'+str(i+1)+'|'+v[:250])
+          PY
+          echo '=== ROT SCHEDULER HEARTBEAT ==='
+          if [ -f storage/app/rot-midnight-scheduler-heartbeat ]; then
+            printf 'HEARTBEAT='
+            head -c 85 storage/app/rot-midnight-scheduler-heartbeat
+            printf '\n'
+            stat -c 'HEARTBEAT_MODIFIED=%y' storage/app/rot-midnight-scheduler-heartbeat
+          else
+            echo 'HEARTBEAT_MISSING'
+          fi
+          echo '=== PHP CLI AND CRON CAPABILITY ==='
+          command -v php
+          php -v | head -1
+          command -v crontab || true
+          crontab -l >/dev/null 2>&1 && echo 'USER_CRONTAB_EXISTS' || echo 'USER_CRONTAB_MISSING_OR_UNREADABLE'
+          echo '=== LIVE/STAGING LARAVEL ROOT CANDIDATES (PATH ONLY) ==='
+          find "$HOME/domains/assammotors.com" -maxdepth 5 -name artisan -type f -print 2>/dev/null | head -20
           echo '=== ROT TABLE SCHEMAS & ANON COUNTS ==='
           php -d display_errors=0 <<'PHP'
           <?php
