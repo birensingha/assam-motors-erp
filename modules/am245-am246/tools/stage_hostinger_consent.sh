@@ -36,6 +36,10 @@ ROUTE_REL="routes/am245-feedback-invitations.php"
 for rel in "${OLD_FILES[@]}"; do
   src="$MODULE/$rel"
   dst="$ROOT/$rel"
+  # Hostinger routes/am245-feedback-invitations.php was originally staged
+  # from the module's feedback-invitation-routes.php (different source path).
+  old_source="$rel"
+  [[ "$rel" == "$ROUTE_REL" ]] && old_source="feedback-invitation-routes.php"
   [[ -f "$src" && ! -L "$src" && ! -L "$dst" ]] ||
     fail "Missing source or symlink detected: $rel"
   if [[ ! -f "$dst" ]]; then
@@ -50,7 +54,7 @@ for rel in "${OLD_FILES[@]}"; do
       fail 'AM245 invitation route not mounted in web.php; refusing recovery'
     grep -Fq 'AM245_FEEDBACK_INTEGRATION' "$ROOT/routes/web.php" ||
       fail 'Reviewed AM245 route marker absent; refusing recovery'
-    old_sha="$(git -C "$WORK" show "$OLD_REF:modules/am245-am246/$rel" | sha256sum | cut -d' ' -f1)"
+    old_sha="$(git -C "$WORK" show "$OLD_REF:modules/am245-am246/$old_source" | sha256sum | cut -d' ' -f1)"
     python3 - "$ROOT/storage/app/am245-stage-manifest.json" "$rel" "$old_sha" <<'PY'
 import json, sys
 manifest, rel, sha = sys.argv[1:]
@@ -67,7 +71,7 @@ PY
     MISSING_REVIEWED_ROUTE=true
     echo "AM245_CONSENT_RESTORE_READY: $rel"
   elif ! cmp -s "$src" "$dst"; then
-    git -C "$WORK" show "$OLD_REF:modules/am245-am246/$rel" | cmp -s - "$dst" ||
+    git -C "$WORK" show "$OLD_REF:modules/am245-am246/$old_source" | cmp -s - "$dst" ||
       fail "Existing AM245 file changed; refusing overwrite: $rel"
   fi
   php -l "$src" >/dev/null || fail "PHP lint failed: $rel"
@@ -102,10 +106,12 @@ restore() {
 trap restore EXIT
 
 for rel in "${OLD_FILES[@]}"; do
+  old_source="$rel"
+  [[ "$rel" == "$ROUTE_REL" ]] && old_source="feedback-invitation-routes.php"
   if [[ "$rel" == "$ROUTE_REL" && "$MISSING_REVIEWED_ROUTE" == true ]]; then
     # Atomic create-if-absent: never overwrite another process's route file.
     temp_route="$(mktemp "$ROOT/routes/.am245-route-XXXXXXXX")"
-    git -C "$WORK" show "$OLD_REF:modules/am245-am246/$rel" > "$temp_route"
+    git -C "$WORK" show "$OLD_REF:modules/am245-am246/$old_source" > "$temp_route"
     chmod 0640 "$temp_route"
     ln "$temp_route" "$ROOT/$rel" || fail 'Route restored concurrently; refusing overwrite'
     rm -f "$temp_route"
