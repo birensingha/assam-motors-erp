@@ -40,6 +40,8 @@ jobs:
         run: python3 modules/am245-am246/tests/test_feedback_invitation_flow.py
       - name: Source-matched activation shell syntax
         run: bash -n modules/am245-am246/tools/activate_hostinger_feedback.sh
+      - name: December Job Card changed-source patch safety
+        run: python3 modules/am245-am246/tests/test_hostinger_source_patch.py
       - name: Hostinger Job Card scope, status and consent adapter tests
         run: php modules/am245-am246/tests/test_hostinger_adapter.php
       - name: Staging and rollback safety tests
