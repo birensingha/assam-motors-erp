@@ -1,0 +1,52 @@
+name: ROT LIVE Hosting Read-only Connectivity Probe
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/am-rot-live-readonly-probe.yml']
+permissions: {contents: read}
+concurrency: {group: assam-motors-live-rot-readonly, cancel-in-progress: false}
+jobs:
+  live-rot-diagnostic:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/rot-midnight-auto-stop-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.LIVE_SSH_HOST || secrets.PRODUCTION_SSH_HOST }}
+      PORT: ${{ secrets.LIVE_SSH_PORT || secrets.PRODUCTION_SSH_PORT }}
+      USERNAME: ${{ secrets.LIVE_SSH_USER || secrets.PRODUCTION_SSH_USER }}
+      KEY: ${{ secrets.LIVE_SSH_PRIVATE_KEY || secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.LIVE_SSH_PASSWORD || secrets.PRODUCTION_SSH_PASSWORD }}
+    steps:
+      - name: Check configured secure LIVE diagnostics access
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$HOST" ] || [ -z "$USERNAME" ] || { [ -z "$KEY" ] && [ -z "$PASSWORD" ]; }; then
+            echo 'LIVE_HOSTING_SSH_CONNECTOR_NOT_CONFIGURED'
+            echo 'Live ROT status and scheduler not verified.'
+            exit 0
+          fi
+          PORT="${PORT:-22}"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/amrot-live-check
+            chmod 600 ~/.ssh/amrot-live-check
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -i ~/.ssh/amrot-live-check -p "$PORT")
+          else
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=22 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          echo 'LIVE_SSH_CONNECTED'
+          echo '=== ACTUAL LIVE LARAVEL INSTALLATION PATHS (no data read) ==='
+          find "$HOME" -maxdepth 7 -name artisan -type f -print 2>/dev/null | head -20
+          echo '=== LIVE ACCOUNT CRON STATUS ==='
+          crontab -l 2>/dev/null | grep -q 'schedule:run' && echo 'LIVE_LARAVEL_CRON_FOUND' || echo 'LIVE_LARAVEL_CRON_NOT_IN_THIS_ACCOUNT'
+          echo 'NO_LIVE_DATABASE_OR_APPLICATION_FILES_CHANGED'
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/amrot-live-check
