@@ -1,4 +1,5 @@
 name: ROT Midnight Read Guard STAGING Deployment
+# Diagnostic completed. Exclusive staging deployment run, no concurrent audit.
 on:
   pull_request:
     branches: [main]
