@@ -78,7 +78,7 @@ namespace {
     check($source->forJobCard(13) === null, 'Inactive Admin must be denied');
     Auth::$user = new ErpAuthUser();
     $x = $source->forJobCard(13);
-    check($x['service_finished'] === true, 'QC pass completed job must qualify');
+    check($x['service_finished'] === false, 'QC pass is not Job Card Close');
     check($x['messaging_permitted'] === false, 'No opt-in data must deny WhatsApp');
     $flags['am245.verified_customer_opt_in_column'] = 'whatsapp_opt_in_at';
     check($source->forJobCard(13)['messaging_permitted'] === false,
@@ -99,8 +99,11 @@ namespace {
     check($source->forJobCard(13)['service_finished'] === false,
         'Completed without QC pass must be denied');
     DB::$job->customer_public_status = 'Ready for Delivery';
+    check($source->forJobCard(13)['service_finished'] === false,
+        'Ready for Delivery must not trigger Google review invitation');
+    DB::$job->status = 'closed';
     check($source->forJobCard(13)['service_finished'] === true,
-        'Ready for Delivery should qualify');
+        'Closed Job Card should qualify');
     DB::$job->status = 'invoiced';
     check($source->forJobCard(13)['service_finished'] === true,
         'Invoiced Job Card should qualify');
