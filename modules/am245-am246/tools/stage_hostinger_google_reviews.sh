@@ -23,6 +23,7 @@ git -C "$WORK" cat-file -e "$OLD_REF^{commit}" ||
   fail 'Reviewed consent-stage code revision unavailable'
 
 TARGETS=(
+  app/Support/Am245HostingerFeedbackInvitationSource.php
   config/am245.php
   app/Support/AmJobCardFeedbackInvite.php
   app/Http/Controllers/Admin/AmFeedbackInvitationController.php
@@ -31,6 +32,7 @@ TARGETS=(
   resources/views/admin/engagement/public-feedback.blade.php
 )
 SOURCES=(
+  app/Support/Am245HostingerFeedbackInvitationSource.php
   config/am245.php
   app/Support/AmJobCardFeedbackInvite.php
   app/Http/Controllers/Admin/AmFeedbackInvitationController.php
