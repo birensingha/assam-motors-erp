@@ -48,6 +48,8 @@ jobs:
         run: php modules/am245-am246/tests/test_whatsapp_consent_contact.php
       - name: Audited customer WhatsApp consent security checks
         run: python3 modules/am245-am246/tests/test_whatsapp_consent_audit.py
+      - name: Hostinger consent update stage shell syntax
+        run: bash -n modules/am245-am246/tools/stage_hostinger_consent.sh
       - name: Hostinger Job Card scope, status and consent adapter tests
         run: php modules/am245-am246/tests/test_hostinger_adapter.php
       - name: Staging and rollback safety tests
