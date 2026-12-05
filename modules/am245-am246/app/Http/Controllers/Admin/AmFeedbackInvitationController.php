@@ -67,7 +67,8 @@ class AmFeedbackInvitationController extends Controller
         $feedbackUrl = route('am.feedback.public.show', ['token' => $issued['token']]);
         abort_unless(str_starts_with($feedbackUrl, 'https://'), 503,
             'HTTPS public feedback route required');
-        $message = AmJobCardFeedbackInvite::compose($name, $ref, $vehicle, $feedbackUrl);
+        $message = AmJobCardFeedbackInvite::compose($name, $ref, $vehicle, $feedbackUrl,
+            config('am245.google_review_url'));
         $now = now();
         DB::transaction(function () use ($c, $jobCardId, $name, $vehicle, $ref, $issued, $request, $now) {
             // Concurrent Admin requests may both see no invitation. Insert an
