@@ -34,7 +34,7 @@ def seed_patch_preimage(root: Path):
     flush()
 
 def patch(root, dry_run):
-    cmd = ["patch", "--batch", "--fuzz=0", "-p1"]
+    cmd = ["patch", "--batch", "--forward", "--fuzz=0", "-p1"]
     if dry_run:
         cmd.insert(1, "--dry-run")
     return subprocess.run(cmd, cwd=root, input=PATCH, capture_output=True)
