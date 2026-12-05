@@ -26,7 +26,8 @@ class AmFeedbackInvitationController extends Controller
         // have been reviewed. No invitation row or WhatsApp redirect occurs.
         abort_unless(config('am245.verified_single_company_scope', false) === true,
             503, 'WhatsApp feedback setup pending: company scope not verified');
-        abort_unless(config('am245.verified_customer_opt_in_column') === 'whatsapp_opt_in_at',
+        abort_unless(config('am245.verified_whatsapp_consent_source') === 'audited_events'
+            || config('am245.verified_customer_opt_in_column') === 'whatsapp_opt_in_at',
             503, 'WhatsApp feedback setup pending: customer opt-in not configured');
         // The deployed adapter must query the real ERP with tenant/company scope.
         $c = $source->forJobCard($jobCardId);
