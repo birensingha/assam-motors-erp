@@ -6,6 +6,7 @@ $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Web\AdminOslPurchaseBatchController;
 use Illuminate\Validation\ValidationException;
+set_exception_handler(static function(\Throwable $e):void {fwrite(STDERR,'OSL_VERIFY_FAILED: '.$e->getMessage().PHP_EOL);exit(1);});
 if(!str_ends_with(basename(getcwd()),'staging'))throw new RuntimeException('Staging only');
 $c=app(AdminOslPurchaseBatchController::class);
 $invoke=static function($name,...$args)use($c){
@@ -38,6 +39,7 @@ $result=$c->edit($request,(int)$anchor->id);
 $data=$result->getData();
 if($data['blocked']!==null||!$data['voidBlocked'])throw new RuntimeException('Edit/void separation failed');
 echo 'OSL_ELIGIBLE_NEW_BILLING_LINES='.$data['eligibleLabour']->count().PHP_EOL;
+$app['view']->share('errors',new \Illuminate\Support\ViewErrorBag());
 $html=$result->render();
 if(!str_contains($html,'data-protected="1"')||!str_contains($html,'id="am241-add-line"'))throw new RuntimeException('Expected form missing');
 if(preg_match('/id="am241-add-line"[^>]*\bdisabled\b/',$html))throw new RuntimeException('Add Line disabled');
