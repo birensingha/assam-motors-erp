@@ -15,6 +15,12 @@ button.alt{background:#e8eff6;color:#1a3754}.export-link{display:inline-block;te
 <header><strong>ASSAM MOTORS</strong> <small> / ERP Admin / Customer / Reviews & Feedback</small></header>
 <main><h1>Customer Reviews & Feedback</h1>
 <p class="note">Service feedback, review drafts and complaints only. Financial balances and payment messaging are on a separate Admin page.</p>
+<section class="card" style="margin:12px 0">
+  <h2>Google Reviews — Assam Motors</h2>
+  <p><a href="{{ config('am245.google_review_url') }}" target="_blank" rel="noopener noreferrer">Official Google Review Link</a></p>
+  <p><a href="{{ route('am.customer-engagement.google-reviews') }}">View Published Google Reviews in ERP</a></p>
+  <p class="note">Google reviews show in ERP only after Business Profile API connection; private workshop feedback is recorded separately. Google reviews are not automatically linked to Job Cards.</p>
+</section>
 <div class="grid" aria-label="Feedback summary">
   <section class="card"><h2>Total Feedback</h2><strong>{{ number_format($feedbackCount) }}</strong></section>
   <section class="card"><h2>Average Rating</h2><strong>{{ $averageRating === null ? '—' : number_format($averageRating,2).' / 5' }}</strong></section>
