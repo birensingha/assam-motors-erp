@@ -94,10 +94,10 @@ def patch(before):
        "staff ROT listing"
     )
     # The staff ROT detail endpoint is used by mobile as well as the list.
-    single=re.compile(r'(    public function rot\\([^\\n]*\\): array\\s*\\{\\n)')
+    single=re.compile(r'(    public function rot\([^\n]*\)\s*(?::[^{\n]+)?\s*\{\r?\n)')
     staff,count=single.subn(lambda m:m.group(1)+
-         '        // '+MARK+': also reconcile overdue on the single-ROT detail API.\\n'
-         '        app(RotMidnightReadGuard::class)->reconcile();\\n',staff,count=1)
+         '        // '+MARK+': also reconcile overdue on the single-ROT detail API.\n'
+         '        app(RotMidnightReadGuard::class)->reconcile();\n',staff,count=1)
     if count!=1:
         raise RuntimeError("Cannot locate single ROT detail method in StaffDashboardService")
     out[STAFF_SVC]=staff
