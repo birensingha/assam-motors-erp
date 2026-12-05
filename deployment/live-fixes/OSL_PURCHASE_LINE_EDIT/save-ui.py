@@ -16,11 +16,11 @@ s=once(old,'<div class="am241-save">\n            <a class="am241-btn" href="{{ 
           <div id="am-osl-save-status" role="status" aria-live="polite" style="margin:10px 0;font-size:12px;font-weight:700;color:#a92727" tabindex="-1"></div>
           <div class="am241-save">
             <a class="am241-btn" href="{{ route('erp.purchases.show',$anchor->id) }}">Cancel</a>''')
-s=once(s," let next=1000;"," let next=1000;\n const retryLines={{ \\Illuminate\\Support\\Js::from($errors->any()?old('lines',[]):[]) }};\n const saveStatus=document.getElementById('am-osl-save-status');\n let submitting=false;")
-a=""" form.addEventListener('submit',e=>{
-  if(!body.querySelectorAll('tr.am241-line').length){e.preventDefault();alert('At least one OSL line is required.');return;}
-  if(!form.querySelector('[name="reason"]').value.trim()){e.preventDefault();alert('Correction Reason mandatory.');}
- });"""
+s=once(s,"let next=1000;","let next=1000;\n const retryLines={{ \\Illuminate\\Support\\Js::from($errors->any()?old('lines',[]):[]) }};\n const saveStatus=document.getElementById('am-osl-save-status');\n let submitting=false;")
+a="""form.addEventListener('submit',e=>{
+ if(!body.querySelectorAll('tr.am241-line').length){e.preventDefault();alert('At least one OSL line is required.');return;}
+ if(!form.querySelector('[name="reason"]').value.trim()){e.preventDefault();alert('Correction Reason mandatory.');}
+});"""
 b=r""" function message(text,field){
   if(saveStatus)saveStatus.textContent=text;
   if(field){field.scrollIntoView({block:'center'});field.focus();}
