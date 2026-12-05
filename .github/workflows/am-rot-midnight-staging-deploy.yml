@@ -1,0 +1,63 @@
+name: ROT Midnight Read Guard STAGING Deployment
+# Diagnostic completed. Exclusive staging deployment run, no concurrent audit.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/am-rot-midnight-staging-deploy.yml'
+      - 'deployment/live-fixes/AM_ROT_MIDNIGHT_READ_GUARD_20261205/apply.py'
+permissions: {contents: read}
+concurrency: {group: assam-motors-rot-midnight-readguard-staging, cancel-in-progress: false}
+jobs:
+  staging-install:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/rot-midnight-auto-stop-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify installer Python syntax
+        run: python3 -m py_compile deployment/live-fixes/AM_ROT_MIDNIGHT_READ_GUARD_20261205/apply.py
+      - name: Dry-run, exact midnight cutoff test, install with rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/amrotdeploy
+            chmod 600 ~/.ssh/amrotdeploy
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -i ~/.ssh/amrotdeploy -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          PATCH=deployment/live-fixes/AM_ROT_MIDNIGHT_READ_GUARD_20261205/apply.py
+          echo '=== ROT MIDNIGHT DRY RUN (PHP LINT/TEST ONLY) ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$PATCH"
+          echo '=== STAGING SOURCE DEPLOY WITH BACKUP/ROLLBACK ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --apply' < "$PATCH"
+          echo '=== VERIFY STAGING ROUTES + GUARD SOURCE ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/domains/assammotors.com/assam-erp-staging"
+          php -l app/Services/RotMidnightReadGuard.php
+          php -l app/Services/StaffDashboardService.php
+          php -l app/Http/Controllers/Web/AdminJobCardPageController.php
+          php -l app/Http/Controllers/Api/V1/OwnerWorkshopController.php
+          grep -Fq 'AM_ROT_MIDNIGHT_READ_GUARD_20261205' app/Services/RotMidnightReadGuard.php
+          grep -Fq 'AM_ROT_MIDNIGHT_READ_GUARD_20261205' app/Services/StaffDashboardService.php
+          php artisan schedule:list | grep -q 'assam-rot-midnight-auto-pause'
+          echo 'ROT_MIDNIGHT_STAGING_READ_GUARD_VERIFIED'
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/amrotdeploy
