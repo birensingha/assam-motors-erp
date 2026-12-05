@@ -52,7 +52,7 @@ if compgen -G 'bootstrap/cache/routes-*.php' > /dev/null; then
   fail 'Laravel route cache exists; review before activation'
 fi
 command -v patch >/dev/null || fail 'System patch utility not available'
-patch --dry-run --batch --fuzz=0 -p1 < "$PATCH" || fail 'Source patch dry-run failed'
+patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH" || fail 'Source patch dry-run failed'
 php -l app/Providers/Am245HostingerServiceProvider.php >/dev/null || fail 'Invalid provider syntax'
 php -l routes/am245-feedback.php >/dev/null || fail 'Invalid AM245 Feedback route syntax'
 php -l routes/am245-feedback-invitations.php >/dev/null || fail 'Invalid AM245 invitation route syntax'
@@ -89,7 +89,7 @@ restore_on_error() {
 }
 trap restore_on_error EXIT
 
-patch --batch --fuzz=0 -p1 < "$PATCH"
+patch --batch --forward --fuzz=0 -p1 < "$PATCH"
 python3 - <<'PY'
 from pathlib import Path
 p=Path('bootstrap/providers.php')
