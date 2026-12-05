@@ -23,6 +23,11 @@ import tempfile
 
 MODULE = Path(__file__).resolve().parent.parent
 COPY_MAP = {
+    "app/Support/Am245WhatsAppContact.php": "app/Support/Am245WhatsAppContact.php",
+    "app/Http/Controllers/Admin/Am245WhatsAppConsentController.php":
+        "app/Http/Controllers/Admin/Am245WhatsAppConsentController.php",
+    "database/migrations/2026_12_05_010000_create_am245_whatsapp_consent_events.php":
+        "database/migrations/2026_12_05_010000_create_am245_whatsapp_consent_events.php",
     "app/Support/Am245HostingerFeedbackCustomerSource.php":
         "app/Support/Am245HostingerFeedbackCustomerSource.php",
     "app/Support/Am245HostingerFeedbackInvitationSource.php":
@@ -72,6 +77,9 @@ COPY_MAP = {
 FEEDBACK_COPY_MAP = {
     key: value for key, value in COPY_MAP.items()
     if key in {
+        "app/Support/Am245WhatsAppContact.php",
+        "app/Http/Controllers/Admin/Am245WhatsAppConsentController.php",
+        "database/migrations/2026_12_05_010000_create_am245_whatsapp_consent_events.php",
         "app/Support/Am245HostingerFeedbackCustomerSource.php",
         "app/Support/Am245HostingerFeedbackInvitationSource.php",
         "app/Providers/Am245HostingerServiceProvider.php",
