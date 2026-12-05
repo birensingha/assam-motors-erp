@@ -50,6 +50,12 @@ jobs:
         run: python3 modules/am245-am246/tests/test_whatsapp_consent_audit.py
       - name: Hostinger consent update stage shell syntax
         run: bash -n modules/am245-am246/tools/stage_hostinger_consent.sh
+      - name: Official Google Review URL and read-only ERP integration tests
+        run: python3 modules/am245-am246/tests/test_google_review_integration.py
+      - name: Google Reviews STAGING helper syntax and safety regression
+        run: |
+          bash -n modules/am245-am246/tools/stage_hostinger_google_reviews.sh
+          python3 modules/am245-am246/tests/test_google_review_stage_paths.py
       - name: Hostinger consent staged route path regression
         run: python3 modules/am245-am246/tests/test_hostinger_consent_stage_paths.py
       - name: Hostinger Job Card scope, status and consent adapter tests
