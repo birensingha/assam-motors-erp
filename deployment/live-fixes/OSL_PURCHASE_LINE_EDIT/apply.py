@@ -196,7 +196,7 @@ v=once(v,"    const gstInput=find(row,'.am241-gst');","""    if(row.dataset.prot
     }
     const gstInput=find(row,'.am241-gst');""")
 # Keep available choices clear; don't silently choose a duplicate newly added item.
-v=once(v,"    const opt=e.target.selectedOptions[0];","""    const opt=e.target.selectedOptions[0];
+v=once(v,"   const opt=e.target.selectedOptions[0];","""   const opt=e.target.selectedOptions[0];
     if(e.target.value && [...body.querySelectorAll('.am241-billing-choice')].some(x=>x!==e.target && x.value===e.target.value)){
       alert('This OSL work is already selected.');e.target.value=''; 
     }""")
