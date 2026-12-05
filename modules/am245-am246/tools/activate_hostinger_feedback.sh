@@ -28,7 +28,19 @@ while read -r expected rel; do
   esac
   [[ -f "$rel" && ! -L "$rel" ]] || fail "Missing or linked source: $rel"
   actual="$(sha256sum "$rel" | cut -d' ' -f1)"
-  [[ "$actual" == "$expected" ]] || fail "Source changed since review: $rel"
+  if [[ "$actual" != "$expected" ]]; then
+    # Job Card Blade was edited after the Nov 26 snapshot. Do NOT overwrite
+    # unrelated edits; permit only when the original quick-action anchors
+    # still occur exactly once and the full patch applies without fuzz.
+    if [[ "$rel" == "resources/views/job-cards/show.blade.php" ]]; then
+      [[ "$(grep -Fc '<nav class="am75-quick-actions"' "$rel")" == 1 ]] || fail 'Updated Job Card quick-action bar missing/ambiguous'
+      [[ "$(grep -Fc "route('erp.job-cards.summary-print',\$job->id)" "$rel")" == 1 ]] || fail 'Updated Job Card Summary anchor missing/ambiguous'
+      [[ "$(grep -Fc 'job-card-feedback-action' "$rel")" == 0 ]] || fail 'AM245 button already present in changed Job Card view'
+      echo 'AM245_NOTICE: Job Card view changed; preserving all updates via exact-context patch'
+    else
+      fail "Source changed since review: $rel"
+    fi
+  fi
 done < "$MODULE/hostinger-am245-source-hashes.txt"
 
 [[ ! -L bootstrap/providers.php ]] || fail 'Provider file is a symlink'
@@ -40,7 +52,7 @@ if compgen -G 'bootstrap/cache/routes-*.php' > /dev/null; then
   fail 'Laravel route cache exists; review before activation'
 fi
 command -v patch >/dev/null || fail 'System patch utility not available'
-patch --dry-run --batch -p1 < "$PATCH" || fail 'Source patch dry-run failed'
+patch --dry-run --batch --fuzz=0 -p1 < "$PATCH" || fail 'Source patch dry-run failed'
 php -l app/Providers/Am245HostingerServiceProvider.php >/dev/null || fail 'Invalid provider syntax'
 php -l routes/am245-feedback.php >/dev/null || fail 'Invalid AM245 Feedback route syntax'
 php -l routes/am245-feedback-invitations.php >/dev/null || fail 'Invalid AM245 invitation route syntax'
@@ -77,7 +89,7 @@ restore_on_error() {
 }
 trap restore_on_error EXIT
 
-patch --batch -p1 < "$PATCH"
+patch --batch --fuzz=0 -p1 < "$PATCH"
 python3 - <<'PY'
 from pathlib import Path
 p=Path('bootstrap/providers.php')
