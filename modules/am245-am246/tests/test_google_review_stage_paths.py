@@ -22,6 +22,7 @@ assert "DRY_RUN_ONLY" in s
 assert "php artisan route:list --json" in s
 
 target = [
+    "app/Support/Am245HostingerFeedbackInvitationSource.php",
     "config/am245.php",
     "app/Support/AmJobCardFeedbackInvite.php",
     "app/Http/Controllers/Admin/AmFeedbackInvitationController.php",
@@ -30,7 +31,7 @@ target = [
     "resources/views/admin/engagement/public-feedback.blade.php",
 ]
 source = target.copy()
-source[3] = "feedback-only-routes.php"
+source[4] = "feedback-only-routes.php"
 
 with tempfile.TemporaryDirectory(prefix="am245-google-stage-test-") as temp:
     server = Path(temp) / "staging"
