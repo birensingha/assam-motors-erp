@@ -138,6 +138,13 @@ s=once(s,"    public function store(Request $request): JsonResponse",r"""    // 
         return $plan;
     }
 
+    private function bulkFingerprint(array $plan): string
+    {
+        return hash('sha256',json_encode(array_map(static fn($p)=>[
+            'row'=>$p['row']?(array)$p['row']:null,'fields'=>$p['fields'],'action'=>$p['action']
+        ],$plan),JSON_THROW_ON_ERROR));
+    }
+
     public function bulkCsv(Request $request): RedirectResponse
     {
         $actor=$this->authorizeMaster($request);
@@ -157,15 +164,20 @@ s=once(s,"    public function store(Request $request): JsonResponse",r"""    // 
             $preview=array_map(static fn($p)=>['row'=>$p['line'],'action'=>$p['action'],
                 'code'=>$p['row']->osl_code??'(auto)','name'=>$p['fields']['osl_name']],$plan);
             $request->session()->put('osl_bulk_preview_hash',$hash);
+            $request->session()->put('osl_bulk_preview_fingerprint',$this->bulkFingerprint($plan));
             return redirect()->route('erp.osl-masters.index')->with('osl_bulk_preview',$preview);
         }
         if(empty($data['confirm']) || $request->session()->get('osl_bulk_preview_hash')!==$hash)
             throw \Illuminate\Validation\ValidationException::withMessages(['csv_file'=>'Preview the same file first, then select Apply and confirm.']);
         $counts=['CREATE'=>0,'UPDATE'=>0,'UNCHANGED'=>0];$audit=[];
-        DB::transaction(function()use($rows,&$counts,&$audit){
+        $fingerprint=$request->session()->get('osl_bulk_preview_fingerprint');
+        DB::transaction(function()use($rows,$fingerprint,&$counts,&$audit){
             // Retry-safe accumulator; revalidate all rows under transaction lock.
             $counts=['CREATE'=>0,'UPDATE'=>0,'UNCHANGED'=>0];$audit=[];
-            foreach($this->planBulk($rows,true) as $p){
+            $plan=$this->planBulk($rows,true);
+            if($this->bulkFingerprint($plan)!==$fingerprint)
+                throw \Illuminate\Validation\ValidationException::withMessages(['csv_file'=>'Master records changed after preview. Preview the file again.']);
+            foreach($plan as $p){
                 $action=$p['action'];$counts[$action]++;
                 if($action==='UNCHANGED')continue;
                 $fields=$p['fields']+['updated_at'=>now()];
@@ -182,7 +194,7 @@ s=once(s,"    public function store(Request $request): JsonResponse",r"""    // 
         },3);
         Log::info('AM_OSL_MASTER_BULK_CASE_V1_APPLY',['actor_id'=>(int)$actor->id,'reason'=>$data['reason'],
             'file_sha256'=>$hash,'counts'=>$counts,'changes'=>$audit]);
-        $request->session()->forget('osl_bulk_preview_hash');
+        $request->session()->forget(['osl_bulk_preview_hash','osl_bulk_preview_fingerprint']);
         return redirect()->route('erp.osl-masters.index')->with('success',
             'Bulk OSL Master saved: '.$counts['CREATE'].' created, '.$counts['UPDATE'].' updated, '.$counts['UNCHANGED'].' unchanged.');
     }
