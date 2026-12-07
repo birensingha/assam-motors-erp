@@ -4,7 +4,7 @@ import sys,re
 root=Path(sys.argv[1]).resolve()
 assert root.name=='assam-erp-staging' and (root/'artisan').is_file()
 p=root/'resources/views/job-cards/show.blade.php'
-lines=p.read_text().splitlines()
+lines=p.read_text(errors='replace').splitlines()
 ix=set()
 for i,l in enumerate(lines):
  if re.search(r'Job Card Summary|Send Feedback on WhatsApp|WhatsApp feedback|Edit Job Card Amount|Correct Customer Name|Defect Management|Estimate/ Reverse|Estimate/Reverse|Delete Job Card|Credit Note|Setup Pending',l,re.I):
