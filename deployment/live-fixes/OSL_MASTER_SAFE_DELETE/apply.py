@@ -162,6 +162,22 @@ v=once(v,"const form=document.getElementById('am233-create'),feedback=document.g
   if(!window.confirm('Delete this OSL Master permanently? Only unused items can be deleted.'))e.preventDefault();
 }));
 const form=document.getElementById('am233-create'),feedback=document.getElementById('am233-feedback');""")
+# Preserve category letter case on create/update/import, including default.
+# No automatic rewrite of existing master data.
+assert s.count("'OUTSIDE LABOUR'")>=3
+s=s.replace("'category'=>'OUTSIDE LABOUR'","'category'=>'outside labour'")
+s=s.replace("?: 'OUTSIDE LABOUR'","?: 'outside labour'").replace("?:'OUTSIDE LABOUR'","?:'outside labour'")
+s=once(s,"'name'=>['required','string','min:3','max:180'],\n           // Quick-create compatible;","'name'=>['required','string','min:3','max:180'],\n           'category'=>['nullable','string','max:100'],\n           // Quick-create compatible;")
+s=once(s,"'category'=>'outside labour',","'category'=>trim((string)($data['category']??''))?:'outside labour',")
+v=once(v,'<label for="am233-create-sac"', '<label for="am233-create-category"><strong>Category</strong></label><input id="am233-create-category" name="category" maxlength="100" value="outside labour" placeholder="e.g. Painting" style="text-transform:none!important"><label for="am233-create-sac"')
+v=once(v,"const sac_code=String(form.querySelector('[name=sac_code]').value||'').trim();","const sac_code=String(form.querySelector('[name=sac_code]').value||'').trim();\n  const category=String(form.querySelector('[name=category]').value||'').trim();")
+v=once(v,"JSON.stringify({name,sac_code})","JSON.stringify({name,sac_code,category})")
+# The global layout can force uppercase on inputs; scope override to both fields.
+v=once(v,"document.querySelectorAll('.am233-delete-form')",'''document.querySelectorAll('.am233-wrap input[name="category"],.am233-wrap input[name="name"]').forEach(input=>{
+  input.style.setProperty('text-transform','none','important');
+  input.setAttribute('autocapitalize','off');
+});
+document.querySelectorAll('.am233-delete-form')''')
 candidate={ctl:s,view:v,routes:r}
 with tempfile.TemporaryDirectory() as d:
  for p,data in candidate.items():
