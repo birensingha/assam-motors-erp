@@ -1,40 +1,31 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import sys,re
+import sys,re,subprocess
 root=Path(sys.argv[1]).resolve()
 assert root.name=='assam-erp-staging' and (root/'artisan').is_file()
+p=root/'resources/views/osl-masters/index.blade.php'
+print('OSL_MASTER_VIEW_EXISTS',p.is_file())
+if p.is_file():print(p.read_text(errors='replace'))
 for i,l in enumerate((root/'routes/web.php').read_text(errors='replace').splitlines(),1):
- if re.search(r'osl.master|oslMaster|masters.*osl|bulk|import',l,re.I):print('ROUTE',i,l)
-for p in (root/'app/Http/Controllers').rglob('*.php'):
- s=p.read_text(errors='replace')
- if 'workshop_osl_master' not in s and not re.search(r'function\s+\w*oslMaster',s,re.I):continue
- print('CONTROLLER',p.relative_to(root))
- if 'QuickMaster' in p.name:print(s);continue
- lines=s.splitlines()
- ix=set()
- for i,l in enumerate(lines):
-  if re.search(r'function\s+\w*(?:osl|master|import|bulk)\w*\s*\(',l,re.I):
-   end=next((j for j in range(i+1,len(lines)) if re.match(r'\s*(public|private|protected)\s+function\s+',lines[j])),len(lines))
-   if re.search(r'workshop_osl_master|osl.master|oslMaster', '\n'.join(lines[i:end]),re.I):ix.update(range(i,end))
- for i in sorted(ix):print(f'{i+1}: {lines[i]}')
-for p in (root/'resources/views').rglob('*.blade.php'):
- if not re.search(r'osl|master',p.name,re.I):continue
- s=p.read_text(errors='replace')
- if re.search(r'OSL Master|osl.master',s,re.I) and ('osl_name' in s or 'oslMaster' in s):
-  print('VIEW',p.relative_to(root))
-  if len(s)<35000:print(s)
-  else:
-   for i,l in enumerate(s.splitlines(),1):
-    if re.search(r'osl_name|uppercase|toUpperCase|import|bulk|osl.master',l,re.I):print(i,l)
-# Only exception headlines and first application stack frame; never dump request data or credentials.
-for p in sorted((root/'storage/logs').glob('laravel*.log'),key=lambda p:p.stat().st_mtime,reverse=True)[:3]:
- s=p.open('rb');s.seek(max(0,p.stat().st_size-2000000));lines=s.read().decode('utf8','replace').splitlines();s.close()
- for i,l in enumerate(lines):
-  if re.search(r'^\[\d{4}-.*(?:ERROR|CRITICAL)',l) and re.search(r'osl|master',l,re.I):
-   msg=l.split(' {"',1)[0]
-   if 'SQLSTATE' in msg:msg=msg.split('(Connection:',1)[0].split('(SQL:',1)[0]
-   print('ERROR_HEAD',msg[:700])
-   for x in lines[i+1:i+25]:
-    if re.search(r'/app/Http/Controllers/|/storage/framework/views/',x):
-     print('APP_FRAME',x.split('):',1)[0][:500]);break
-print('OSL_MASTER_SOURCE_AUDIT_COMPLETE_NO_WRITES')
+ if 245<=i<=275:print('ROUTE',i,l)
+code=r"""
+require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+try{
+ $db=\Illuminate\Support\Facades\DB::table('workshop_osl_master');
+ echo 'OSL_COLUMNS='.json_encode(\Illuminate\Support\Facades\Schema::getColumnListing('workshop_osl_master')).PHP_EOL;
+ echo 'OSL_COUNT='.$db->count().PHP_EOL;
+ $user=\App\Models\ErpAuthUser::query()->where('active',1)->where('role','admin')->firstOrFail();
+ $req=\Illuminate\Http\Request::create('/erp/osl-masters','GET');$req->setUserResolver(fn()=>$user);
+ $app['session']->driver()->start();$app['view']->share('errors',new \Illuminate\Support\ViewErrorBag());
+ $app['auth']->setUser($user);
+ $view=$app->make(\App\Http\Controllers\Web\AdminOslQuickMasterController::class)->index($req);
+ echo 'OSL_CONTROLLER_PASS'.PHP_EOL;
+ echo 'OSL_RENDER_BYTES='.strlen($view->render()).PHP_EOL;
+}catch(\Throwable $e){echo 'OSL_REPRO_ERROR '.get_class($e).' '.mb_substr($e->getMessage(),0,900).PHP_EOL;}
+"""
+subprocess.run(['php','-r',code],cwd=root,check=True)
+for p in [root/'resources/views/job-cards/show.blade.php',root/'resources/views/purchases/osl-create.blade.php']:
+ print('CASE_UI',p.relative_to(root))
+ for i,l in enumerate(p.read_text(errors='replace').splitlines(),1):
+  if re.search(r'text-transform\s*:\s*uppercase|\.toUpperCase\(',l,re.I) and re.search(r'osl|description|name|master|input|value',l,re.I):print(i,l[:500])
+print('OSL_MASTER_DEEP_AUDIT_COMPLETE_NO_WRITES')
