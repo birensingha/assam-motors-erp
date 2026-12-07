@@ -18,7 +18,7 @@ $app['view']->share('errors',new \Illuminate\Support\ViewErrorBag());$app['auth'
 $c=app(AdminOslQuickMasterController::class);
 $req=Request::create('/erp/osl-masters','GET');$req->setUserResolver(fn()=>$user);
 $html=$c->index($req)->render();
-check(str_contains($html,'am233-delete-form')&&str_contains($html,'Bulk Upload / Update OSL Master'),'Delete or existing bulk panel missing');
+check(str_contains($html,'am233-delete-form')&&str_contains($html,'Bulk Upload / Update OSL Master')&&str_contains($html,'am233-create-category'),'Delete or existing bulk panel missing');
 check(\Illuminate\Support\Facades\Route::has('erp.osl-masters.destroy'),'Delete route missing');
 echo "OSL_DELETE_ACTUAL_REGISTER_RENDER_PASS\n";
 $usage=new ReflectionMethod($c,'deletionUsage');$usage->setAccessible(true);
@@ -30,7 +30,7 @@ check(in_array('sqlite',PDO::getAvailableDrivers(),true),'SQLite unavailable, no
 config(['database.connections.osl_delete_test'=>['driver'=>'sqlite','database'=>':memory:','prefix'=>'','foreign_key_constraints'=>true]]);
 DB::setDefaultConnection('osl_delete_test');
 $schemas=[
- 'workshop_osl_master'=>['osl_code','osl_name'],
+ 'workshop_osl_master'=>['osl_code','osl_name','category','sac_code','default_cost','gst_percent','active','created_at','updated_at'],
  'workshop_purchases'=>['osl_master_id','purchase_type','description'],
  'job_card_labour'=>['mechanic_name','rot_code','description'],
  'job_estimate_items'=>['item_type','reference_id','item_code','description'],
@@ -68,5 +68,16 @@ check(!DB::table('workshop_osl_master')->where('id',1)->exists(),'Unused row not
 check(DB::table('workshop_owner_audit_logs')->where('action','OSL_MASTER_DELETE_UNUSED')->where('entity_id','1')->exists(),'Deletion audit missing');
 check(DB::table('workshop_osl_master')->count()===6,'Unexpected deletion count');
 echo "OSL_DELETE_UNUSED_AND_AUDIT_PASS\n";
+$create=Request::create('/erp/osl-masters/quick-create','POST',['name'=>'Mixed Case new service','category'=>'body Painting','sac_code'=>'998729']);
+$create->setUserResolver(fn()=>$user);
+$result=$c->store($create)->getData(true);
+check(DB::table('workshop_osl_master')->where('id',$result['id'])->value('category')==='body Painting','Category create lost case');
+$edit=Request::create('/erp/osl-masters/'.$result['id'],'POST',['name'=>'Mixed Case new service','category'=>'small letter category','default_cost'=>10,'gst_percent'=>18,'active'=>'1','reason'=>'Isolated category test','sac_code'=>'998729']);
+$edit->setUserResolver(fn()=>$user);$edit->setLaravelSession($session);$c->update($edit,(int)$result['id']);
+check(DB::table('workshop_osl_master')->where('id',$result['id'])->value('category')==='small letter category','Category update lost case');
+$create=Request::create('/erp/osl-masters/quick-create','POST',['name'=>'Default category test','sac_code'=>'998729']);
+$create->setUserResolver(fn()=>$user);$result=$c->store($create)->getData(true);
+check(DB::table('workshop_osl_master')->where('id',$result['id'])->value('category')==='outside labour','Default category not lowercase');
+echo "OSL_CATEGORY_CREATE_UPDATE_DEFAULT_CASE_PASS\n";
 DB::purge('osl_delete_test');
 echo "OSL_DELETE_ISOLATED_TESTS_COMPLETE_REAL_DATA_UNCHANGED\n";
