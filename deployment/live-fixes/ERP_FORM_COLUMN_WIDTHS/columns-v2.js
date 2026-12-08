@@ -106,16 +106,16 @@ function register(table){
  const headers=plainHeader(table);if(!headers)return;
  const labels=headers.map((h,i)=>clean(h.textContent)||'Column '+(i+1));
  const base=profileId(module,labels);
- // Identical anonymous tables are ambiguous: don't share their settings.
- if(registry.has(base)){if(registry.get(base).table.isConnected)return;registry.delete(base);}
+ // Tables with identical headings within a module share a layout profile.
+ for(const [node] of registry)if(!node.isConnected)registry.delete(node);
  const t={id:base,table,headers,labels,label:labelFor(table,labels),defaults:[],current:null,group:null,
   styles:['width','min-width','max-width','table-layout'].map(k=>[k,table.style.getPropertyValue(k),table.style.getPropertyPriority(k)]),
   headerStyles:headers.map(h=>[h.style.getPropertyValue('width'),h.style.getPropertyPriority('width')]),
-  scroll:table.parentElement?.matches('.am233-scroll,.table-scroll,.table-responsive,.table-wrap,.scroll-table')?table.parentElement:null};
+  scroll:table.parentElement?.matches('.am233-scroll,.table-scroll,.table-responsive,.table-wrap,.scroll-table')||(table.parentElement?.matches('div,section')&&table.parentElement.children.length===1)?table.parentElement:null};
  t.defaults=measure(t);
  // Give OSL Service Name a useful starting size without affecting existing saved choices.
  if(route==='erp.osl-masters.index'&&labels.includes('Service Name'))t.defaults[labels.indexOf('Service Name')]=Math.max(280,t.defaults[labels.indexOf('Service Name')]);
- seen.add(table);registry.set(base,t);
+ seen.add(table);registry.set(table,t);
  const old=getProfile(base);
  if(old&&Array.isArray(old.widths)&&old.widths.length===headers.length){apply(t,old.widths);}
  else{
