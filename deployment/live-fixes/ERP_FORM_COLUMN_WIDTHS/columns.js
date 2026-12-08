@@ -74,7 +74,7 @@ function register(table){
  const labels=headers.map((h,i)=>clean(h.textContent)||'Column '+(i+1));
  const base=route+'|'+(table.id||table.getAttribute('data-column-key')||labels.join('|'));
  // Identical anonymous tables are ambiguous: don't share their settings.
- if(registry.has(base))return;
+ if(registry.has(base)){if(registry.get(base).table.isConnected)return;registry.delete(base);}
  const t={id:base,table,headers,labels,label:labelFor(table,labels),defaults:[],current:null,group:null,
   styles:['width','min-width','max-width','table-layout'].map(k=>[k,table.style.getPropertyValue(k),table.style.getPropertyPriority(k)]),
   headerStyles:headers.map(h=>[h.style.getPropertyValue('width'),h.style.getPropertyPriority('width')]),
@@ -112,6 +112,7 @@ function register(table){
    e.preventDefault();e.stopPropagation();
    const w=(t.current||measure(t)).slice();w[i]=clamp(w[i]+(e.key==='ArrowRight'?10:-10));apply(t,w);record(t,w);
   });
+  if(getComputedStyle(headers[i]).position==='static')headers[i].classList.add('am-width-header-static');
   headers[i].append(handle);
  }
 }
@@ -158,6 +159,7 @@ function scan(){
  });
  reset.addEventListener('click',()=>{
   for(const t of registry.values()){
+   if(!t.table.isConnected)continue;
    const p=getProfile(t.id);if(p){p.widths=null;save(t.id,p);}
    restore(t);t.current=null;
    if(route==='erp.osl-masters.index'&&t.labels.includes('Service Name'))apply(t,t.defaults);
@@ -168,6 +170,8 @@ function scan(){
  root.insertBefore(bar,root.firstChild);
 }
 scan();
+window.addEventListener('beforeprint',()=>{for(const t of registry.values())if(t.current)restore(t);});
+window.addEventListener('afterprint',()=>{for(const t of registry.values())if(t.current&&t.table.isConnected)apply(t,t.current);});
 let timer=null;
 const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,160);});
 observer.observe(root,{childList:true,subtree:true});
