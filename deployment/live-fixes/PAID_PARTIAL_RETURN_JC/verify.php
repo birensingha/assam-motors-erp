@@ -78,7 +78,7 @@ function blocked($fn,$label){
  throw new RuntimeException('Unsafe operation accepted: '.$label);
 }
 $c=$app->make(AdminReturnToJobCardController::class);
-foreach([[15500,14000,1],[15500,15500,2],[15500,17000,3],[6000,14000,4],[6000,5000,5]] as [$paid,$new,$id]){
+foreach([[15500,14000,10],[15500,15500,20],[15500,17000,30],[6000,14000,40],[6000,5000,50]] as [$paid,$new,$id]){
  fixture($paid,$id);
  $receipt=(array)DB::table('customer_payments')->where('id',$id)->first();
  $c->post(req($id),$id,$id);
@@ -103,15 +103,15 @@ foreach([[15500,14000,1],[15500,15500,2],[15500,17000,3],[6000,14000,4],[6000,50
  check(cents(DB::table('customer_ledger')->where('customer_id',$id)->sum('debit')-DB::table('customer_ledger')->where('customer_id',$id)->sum('credit'))===cents($new-$paid),'Customer ledger net wrong');
  echo "PAID_RETURN_CASE_PASS PAID=$paid NEW=$new ADVANCE=".($paid-$use)." DUE=".($new-$use).PHP_EOL;
 }
-fixture(6000,6);
-blocked(fn()=>$c->post(req(6,false),6,6),'missing advance confirmation');
-DB::table('customer_payment_allocations')->where('id',6)->update(['amount'=>5999]);
-blocked(fn()=>$c->post(req(6),6,6),'mismatched allocation');
-check(DB::table('invoice_credit_notes')->where('invoice_id',6)->count()===0,'Blocked invoice mutated');
-fixture(15500,7);
-DB::table('invoices')->insert(['id'=>207,'invoice_no'=>'QA-OTHER','job_card_id'=>7,'customer_id'=>7,'status'=>'issued']);
-blocked(fn()=>$c->post(req(7),7,7),'reopen failure rollback');
-check(DB::table('invoices')->where('id',7)->value('status')==='paid'&&DB::table('job_cards')->where('id',7)->value('invoice_id')===7&&DB::table('invoice_credit_notes')->where('invoice_id',7)->count()===0&&DB::table('customer_advance_transfers')->where('original_invoice_id',7)->count()===0&&DB::table('customer_payment_allocations')->where('id',7)->value('status')==='posted','Partial write despite reopen failure');
+fixture(6000,60);
+blocked(fn()=>$c->post(req(60,false),60,60),'missing advance confirmation');
+DB::table('customer_payment_allocations')->where('id',60)->update(['amount'=>5999]);
+blocked(fn()=>$c->post(req(60),60,60),'mismatched allocation');
+check(DB::table('invoice_credit_notes')->where('invoice_id',60)->count()===0,'Blocked invoice mutated');
+fixture(15500,70);
+DB::table('invoices')->insert(['id'=>207,'invoice_no'=>'QA-OTHER','job_card_id'=>70,'customer_id'=>70,'status'=>'issued']);
+blocked(fn()=>$c->post(req(70),70,70),'reopen failure rollback');
+check(DB::table('invoices')->where('id',70)->value('status')==='paid'&&DB::table('job_cards')->where('id',70)->value('invoice_id')===70&&DB::table('invoice_credit_notes')->where('invoice_id',70)->count()===0&&DB::table('customer_advance_transfers')->where('original_invoice_id',70)->count()===0&&DB::table('customer_payment_allocations')->where('id',70)->value('status')==='posted','Partial write despite reopen failure');
 echo "PAID_RETURN_OUTER_ROLLBACK_PASS\n";
 DB::purge('paid_return_test');
 echo "PAID_RETURN_ISOLATED_TESTS_COMPLETE_NO_REAL_DATA_WRITES\n";
