@@ -90,7 +90,7 @@ v=once(v,"       @if($am63HasReceipt)\n       <div class=\"am63-callout\">",""" 
        <div class="am63-callout">""")
 v=once(v," · No linked receipt detected</div>"," · {{ $am63CanPaidReturn?'Received amount: ₹'.number_format((float)$am63Active->paid_amount,2):'No linked receipt detected' }}</div>")
 v=once(v,"<span>I verified the invoice has no receipt/payment allocation. I understand this issues a Full Credit Note and restores the same JC to WIP. Any statutory GST/e-invoice reporting must be handled separately.</span>","<span>I verified invoice and payment details. This issues a Full Credit Note and restores the same JC to WIP. Any statutory GST/e-invoice reporting must be handled separately.</span>")
-v=once(v,'       <div class="am63-actions">\n         <button type="submit" class="am63-btn red" id="am63-commit-return">',r"""       @if($am63CanPaidReturn)
+v=once(v,'      <div class="am63-actions">\n        <button type="submit" class="am63-btn red" id="am63-commit-return">',r"""       @if($am63CanPaidReturn)
        <label class="am63-consent"><input type="checkbox" name="confirmed_advance" value="1" required><span>Preserve the Money Receipt and move only the received amount to customer advance. No cash refund will be made.</span></label>
        @endif
        <div class="am63-actions">
