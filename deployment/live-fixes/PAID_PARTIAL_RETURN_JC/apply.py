@@ -53,7 +53,10 @@ s=once(s,"'advance_id'=>$advanceId,'advance_amount'=>$gross/100];","'advance_id'
 s=once(s,"            $linked=DB::table('customer_ledger')->where('invoice_id',$invoiceId)->get();",r"""            $receiptAfter=DB::table('customer_payments')->where('id',$receipt->id)->first();
             $expectedReceipt=(array)$receipt;
             $expectedReceipt['allocated_amount']=$receiptAfter->allocated_amount;
-            if((array)$receiptAfter!==$expectedReceipt || self::money($receiptAfter->allocated_amount)!==0)
+            // Database-managed updated_at may legitimately change on allocation update.
+            unset($expectedReceipt['updated_at']);
+            $actualReceipt=(array)$receiptAfter;unset($actualReceipt['updated_at']);
+            if($actualReceipt!==$expectedReceipt || self::money($receiptAfter->allocated_amount)!==0)
                 throw new \RuntimeException('Receipt changed beyond allocation release; transaction rolled back.');
             $linked=DB::table('customer_ledger')->where('invoice_id',$invoiceId)->get();""")
 c=once(src[ctl],"        DB::transaction(function () use ($request,$job,$invoice,$input): void {","        // AM_PAID_PARTIAL_RETURN_JC_V1: one outer transaction for credit, advance and WIP.\n        DB::transaction(function () use ($request,$job,$invoice,$input,$actor): void {")
@@ -104,8 +107,6 @@ with tempfile.TemporaryDirectory() as d:
   subprocess.run(['php','-l',str(t)],cwd=root,check=True)
 print('PAID_RETURN_PREFLIGHT_PASS')
 if mode=='check':sys.exit(0)
-# Verify candidate service/controller against isolated database before installing any changes.
-subprocess.run(['php',str(Path(__file__).with_name('verify.php')),'preflight'],cwd=root,check=True) if False else None
 backup=root/'storage/app/am-backups'/marker
 assert not backup.exists()
 backup.mkdir(parents=True)
