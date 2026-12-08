@@ -107,9 +107,9 @@ with tempfile.TemporaryDirectory() as d:
   subprocess.run(['php','-l',str(t)],cwd=root,check=True)
 print('PAID_RETURN_PREFLIGHT_PASS')
 if mode=='check':sys.exit(0)
-backup=root/'storage/app/am-backups'/marker
-assert not backup.exists()
-backup.mkdir(parents=True)
+backup_parent=root/'storage/app/am-backups'
+backup_parent.mkdir(parents=True,exist_ok=True)
+backup=Path(tempfile.mkdtemp(prefix=marker+'-',dir=backup_parent))
 for p in old:shutil.copy2(p,backup/p.name)
 def write(p,b):
  fd,tmp=tempfile.mkstemp(dir=p.parent)
