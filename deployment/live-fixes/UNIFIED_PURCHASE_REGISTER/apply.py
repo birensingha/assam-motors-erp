@@ -64,6 +64,23 @@ c=once(c,"        $returns=DB::table('am_purchase_returns');",r"""        $retur
         if(in_array($filters['type']??'',['PART','OSL'],true))$returns->where('purchase_type',$filters['type']);
         if(!empty($filters['from']))$returns->whereDate('return_date','>=',$filters['from']);
         if(!empty($filters['to']))$returns->whereDate('return_date','<=',$filters['to']);""")
+c=once(c,"                  ->orWhere('reason','like',$like);",r"""                  ->orWhere('reason','like',$like)
+                  ->orWhereExists(function($items)use($like){
+                    $items->selectRaw('1')->from('am_purchase_return_lines as rl')
+                      ->leftJoin('job_cards as rjc','rjc.id','=','rl.job_card_id')
+                      ->leftJoin('workshop_purchases as rp','rp.id','=','rl.purchase_id')
+                      ->leftJoin('parts_master as rpm','rpm.id','=','rp.part_master_id')
+                      ->leftJoin('workshop_osl_master as rom','rom.id','=','rp.osl_master_id')
+                      ->whereColumn('rl.return_id','am_purchase_returns.id')
+                      ->where(function($q)use($like){
+                        $q->where('rl.item_description','like',$like)
+                          ->orWhere('rjc.job_no','like',$like)->orWhere('rjc.vehicle_reg_no','like',$like)
+                          ->orWhere('rjc.customer_name','like',$like)
+                          ->orWhere('rp.purchase_no','like',$like)->orWhere('rp.supplier_invoice','like',$like)
+                          ->orWhere('rpm.part_code','like',$like)->orWhere('rpm.part_name','like',$like)
+                          ->orWhere('rom.osl_code','like',$like)->orWhere('rom.osl_name','like',$like);
+                      });
+                  });""")
 c=once(c,"        foreach($returns->orderByDesc('id')->limit(250)->get() as $r){",r"""        if(($filters['document']??'all')!=='purchase'){
         $returns->orderByDesc('id');
         if(empty($filters['register_all']))$returns->limit(250);
