@@ -1,26 +1,20 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import re,sys
+import sys,re
 root=Path(sys.argv[1]).resolve()
 assert root.name=='assam-erp-staging' and (root/'artisan').is_file()
-p=root/'resources/views/layouts/erp.blade.php'
-s=p.read_text(errors='replace').splitlines()
-ix=set()
-for i,l in enumerate(s):
- if re.search(r'</head>|</body>|@yield|@stack|configuration|settings|<table|table-layout|overflow-x|sidebar|resiz',l,re.I):
-  ix.update(range(max(0,i-2),min(len(s),i+3)))
-print('ERP_LAYOUT',len(s))
-for i in sorted(ix):print(str(i+1)+': '+s[i][:1200])
-for p in (root/'resources/views').rglob('*.blade.php'):
- if re.search(r'config|settings',str(p.relative_to(root)),re.I):
-  print('CONFIG_VIEW',p.relative_to(root))
-  for i,l in enumerate(p.read_text(errors='replace').splitlines(),1):
-   if re.search(r'Configuration|Settings|@extends|@section|route\(',l,re.I):print(i,l[:400])
 for i,l in enumerate((root/'routes/web.php').read_text(errors='replace').splitlines(),1):
- if re.search(r'configuration|settings|config\.|Route::middleware|Route::prefix',l,re.I):print('ROUTE',i,l[:500])
-print('FORM_VIEWS_WITH_TABLE_INPUTS')
+ if re.search(r'->name\(.+(purchase|sales|estimate|job.cards|payment|receipt|invoice|parts|labour|osl|ledger|expenses|customer|vendor|configuration)',l,re.I):print('ROUTE',i,l[:500])
 for p in (root/'resources/views').rglob('*.blade.php'):
+ rel=str(p.relative_to(root))
+ if not re.search(r'purchases/|sales-register/|estimates/|job-cards/|payments/|money-receipts/|counter-sales/|workshop-controls/|osl-masters/|admin/native/|expenses/|vendors/|procurement/|purchase-returns/',rel):continue
  s=p.read_text(errors='replace')
- if '<table' in s and re.search(r'<input|<select|<textarea',s):
-  print(str(p.relative_to(root)), 'tables=',len(re.findall(r'<table\b',s)))
-print('ERP_COLUMN_LAYOUT_AUDIT_COMPLETE_NO_WRITES')
+ if '<table' not in s:continue
+ for m in re.finditer(r'<table\b[^>]*>(.*?)</table>',s,re.S|re.I):
+  t=m.group(1)
+  h=re.search(r'<thead\b[^>]*>(.*?)</thead>',t,re.S|re.I)
+  if not h:continue
+  cells=re.findall(r'<th\b[^>]*>(.*?)</th>',h.group(1),re.S|re.I)
+  labels=[' '.join(re.sub(r'<[^>]*>',' ',x).split()) for x in cells]
+  print('HEADERS',rel,repr(labels)[:1800])
+print('ERP_MODULE_CATALOG_AUDIT_COMPLETE')
