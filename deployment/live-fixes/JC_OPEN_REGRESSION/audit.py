@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import re,sys
+import re,sys,subprocess
 root=Path(sys.argv[1]).resolve()
 assert root.name=='assam-erp-staging' and (root/'artisan').is_file()
-for p in sorted((root/'storage/logs').glob('laravel*.log'),key=lambda p:p.stat().st_mtime,reverse=True)[:3]:
- with p.open('rb') as f:
-  f.seek(max(0,p.stat().st_size-3000000));lines=f.read().decode('utf8','replace').splitlines()
- matches=[]
- for i,l in enumerate(lines):
-  if re.match(r'^\[\d{4}-.*(?:ERROR|CRITICAL):',l):
-   msg=l.split(' {"',1)[0].split('(Connection:',1)[0].split('(SQL:',1)[0]
-   frames=[x.split('):',1)[0][:400] for x in lines[i+1:i+35] if '/app/Http/Controllers/' in x or '/storage/framework/views/' in x]
-   matches.append((msg[:700],frames[:3]))
- for msg,frames in matches[-18:]:print('ERROR_HEAD',msg);print('APP_FRAMES',frames)
-for i,l in enumerate((root/'routes/web.php').read_text(errors='replace').splitlines(),1):
- if re.search(r'job-cards.*(?:index|show|credit-correction)|name\(.erp.job-cards.(?:index|show)',l):print('ROUTE',i,l[:700])
-for rel in ['resources/views/job-cards/index.blade.php','resources/views/job-cards/show.blade.php','resources/views/job-cards/credit-correction.blade.php']:
- p=root/rel
- print('VIEW',rel,p.exists())
- for i,l in enumerate(p.read_text(errors='replace').splitlines(),1):
-  if re.search(r'AM_PAID_|am63CanPaidReturn|am63CanReturn|am62CanReview|data-post=',l):print(i,l[:1200])
-print('JC_OPEN_LOG_AUDIT_COMPLETE')
+p=root/'app/Http/Controllers/Web/AdminJobCardPageController.php'
+lines=p.read_text(errors='replace').splitlines()
+for i in range(315,min(350,len(lines))):print('JC_SHOW',i+1,lines[i])
+for p in (root/'app').rglob('*.php'):
+ s=p.read_text(errors='replace')
+ if 'Midnight ROT pause failed' in s or ('last_action_by' in s and re.search(r'midnight',s,re.I)):
+  print('ROT_SOURCE',p.relative_to(root))
+  if len(s)<45000:print(s)
+  else:
+   lines=s.splitlines();ix=set()
+   for i,l in enumerate(lines):
+    if re.search(r'midnight|last_action_by',l,re.I):ix.update(range(max(0,i-8),min(len(lines),i+10)))
+   for i in sorted(ix):print(i+1,lines[i])
+code=r"""require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+echo 'ROT_ACTOR_SCHEMA='.json_encode(\Illuminate\Support\Facades\DB::select("SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='last_action_by'")).PHP_EOL;
+echo 'ROT_ACTOR_VALUES='.json_encode(\Illuminate\Support\Facades\DB::table('rot_sessions')->selectRaw('last_action_by, COUNT(*) AS n')->groupBy('last_action_by')->get()).PHP_EOL;
+"""
+subprocess.run(['php','-r',code],cwd=root,check=True)
+print('JC_ROT_SCHEMA_AUDIT_COMPLETE')
