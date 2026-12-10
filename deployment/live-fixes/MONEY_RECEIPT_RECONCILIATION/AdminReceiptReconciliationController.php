@@ -24,7 +24,8 @@ final class AdminReceiptReconciliationController extends Controller
     private function available(object $p): int {
         if(strtolower((string)$p->payment_status)!=='posted'||$p->reversed_at!==null||
             !str_starts_with((string)$p->receipt_no,'RCPT-')||$p->invoice_id!==null||
-            !in_array((string)$p->reference_kind,['new_reference','on_account'],true))
+            !in_array((string)$p->reference_kind,['new_reference','on_account'],true)||
+            $p->reference_type!==$p->reference_kind||!$p->created_at)
             $this->fail('Only posted New Reference / On Account receipts with unallocated credit can be matched here.');
         if(DB::table('customer_advance_transfers')->where('receipt_id',$p->id)->exists())
             $this->fail('Credit Note advances use the existing correction workflow.');
@@ -104,6 +105,8 @@ final class AdminReceiptReconciliationController extends Controller
                 !in_array((string)$i->status,['issued','part_paid'],true)||
                 DB::table('invoice_credit_notes')->where('invoice_id',$i->id)->exists())
                 $this->fail('Select an active outstanding invoice of the same customer and, if specified, the original Job Card.');
+            if(DB::table('customer_ledger')->where('invoice_id',$i->id)->where('customer_id','<>',$p->customer_id)->exists())
+                $this->fail('Invoice ledger contains a different customer. Finance review required.');
             $grand=$this->cents($i->grand_total);
             $paid=$this->cents(DB::table('customer_payment_allocations')->where('invoice_id',$i->id)->where('status','posted')->whereNull('reversed_at')->sum('amount'));
             $due=$grand-$paid;
