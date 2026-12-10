@@ -63,10 +63,10 @@
  @endif
  <div class="panel scroll">
   <h2>Invoice Allocation History</h2>
-  <table><thead><tr><th>Matched On</th><th>Invoice</th><th class="num">Allocated ₹</th><th>Status</th></tr></thead><tbody>
+  <table><thead><tr><th>Matched On</th><th>Invoice</th><th class="num">Allocated ₹</th><th>Status</th><th>Audit / Reason</th></tr></thead><tbody>
   @forelse($history as $a)
-   <tr><td>{{ $a->created_at }}</td><td>@if($a->invoice_no)<a href="{{ route('erp.invoices.show',$a->invoice_id) }}">{{ $a->invoice_no }}</a>@else {{ $a->invoice_id }} @endif</td><td class="num">{{ number_format((float)$a->amount,2) }}</td><td>{{ strtoupper((string)$a->status) }}</td></tr>
-  @empty<tr><td colspan="4">No invoice allocation yet.</td></tr>@endforelse
+   <tr><td>{{ $a->created_at }}</td><td>@if($a->invoice_no)<a href="{{ route('erp.invoices.show',$a->invoice_id) }}">{{ $a->invoice_no }}</a>@else {{ $a->invoice_id }} @endif</td><td class="num">{{ number_format((float)$a->amount,2) }}</td><td>{{ strtoupper((string)$a->status) }}</td><td>{{ $a->match_audit??'Original allocation' }}</td></tr>
+  @empty<tr><td colspan="5">No invoice allocation yet.</td></tr>@endforelse
   </tbody></table>
  </div>
 </div>
