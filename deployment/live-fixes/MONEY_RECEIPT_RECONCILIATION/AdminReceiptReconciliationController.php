@@ -80,7 +80,8 @@ final class AdminReceiptReconciliationController extends Controller
             ->when($p->job_card_id,fn($q)=>$q->where('job_card_id',$p->job_card_id))
             ->orderBy('invoice_date')->orderBy('id')->get(['id','invoice_no','invoice_date','vehicle_reg_no','grand_total','paid_amount','balance_due']);
         $history=DB::table('customer_payment_allocations as a')->leftJoin('invoices as i','i.id','=','a.invoice_id')
-            ->where('a.payment_id',$receipt)->orderBy('a.id')->get(['a.*','i.invoice_no']);
+            ->leftJoin('customer_ledger as m',function($j){$j->on('m.reference_id','=','a.id')->on('m.payment_id','=','a.payment_id')->where('m.reference_type','=','RECEIPT_MATCH_IN');})
+            ->where('a.payment_id',$receipt)->orderBy('a.id')->get(['a.*','i.invoice_no','m.narration as match_audit']);
         return view('money-receipts.reconcile',compact('p','available','blocked','invoices','history'));
     }
     public function post(Request $request,int $receipt): RedirectResponse {
