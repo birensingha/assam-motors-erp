@@ -51,56 +51,43 @@ jobs:
           ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
           cd "$ROOT"
           test -f artisan
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          routes=Path('routes/web.php').read_text(errors='replace')
-          for line in routes.splitlines():
-              if re.search(r'erp\.(invoices\.(show|print)|sales[^\x27"]*|invoice-credit-note\.print)',line): print('ROUTE',line[:450])
-          for f in Path('resources/views').rglob('*.blade.php'):
-              s=f.read_text(errors='replace')
-              if 'Sales Register' in s and 'Credit Notes' in s:
-                  for i,line in enumerate(s.splitlines(),1):
-                      if re.search(r'View Invoice|invoice.*route\(|route\(.*invoice|\$row.*url|\$r.*url|@forelse|@foreach',line,re.I):print('REGISTER',f,i,line[:450])
-          for f in Path('app/Http/Controllers/Web').glob('*.php'):
-              s=f.read_text(errors='replace')
-              if 'invoice' not in f.name.lower() and 'lifecycle' not in f.name.lower() and 'sales' not in f.name.lower():continue
-              lines=s.splitlines()
-              for i,line in enumerate(lines):
-                  if re.search(r'function (showInvoice|printInvoice|invoiceData|show\(|print\(|salesRegister)',line):
-                      print('METHOD',f)
-                      for ln in lines[i:i+95]:
-                          if re.search(r'password|secret|credential|token',ln,re.I):continue
-                          print('SRC',ln[:450])
-                          if ln.strip()=='}' and ln.startswith('    }'):break
-          PY
           php <<'PHP'
           <?php
           require 'vendor/autoload.php';
           $app=require 'bootstrap/app.php';
           $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
           $db=\Illuminate\Support\Facades\DB::class;
+          $schema=\Illuminate\Support\Facades\Schema::class;
           $db::statement('SET TRANSACTION READ ONLY');$db::beginTransaction();
           try{
-              $inv=$db::table('invoices')->where('invoice_no','INV-2026-00005')->first();
-              if(!$inv)throw new RuntimeException('Invoice missing');
-              echo 'INVOICE id='.(int)$inv->id.' status='.$inv->status.' job_id='.(int)$inv->job_card_id.PHP_EOL;
-              echo 'JOB_EXISTS='.(int)$db::table('job_cards')->where('id',$inv->job_card_id)->exists().PHP_EOL;
-              if(\Illuminate\Support\Facades\Schema::hasTable('invoice_credit_notes')){
-                  $notes=$db::table('invoice_credit_notes')->where('invoice_id',$inv->id)->get();
-                  echo 'CREDIT_NOTE_COUNT='.$notes->count().PHP_EOL;
-                  foreach($notes as $n){
-                      $snap=json_decode((string)($n->original_snapshot??''),true);
-                      echo 'SNAPSHOT_VALID='.(int)is_array($snap).' HAS_JOB='.(int)isset($snap['job']).' PARTS='.count($snap['parts']??[]).' LABOUR='.count($snap['labour']??[]).PHP_EOL;
-                  }
+              $inv=$db::table('invoices')->where('id',5)->first();
+              echo 'HEADER_COLUMNS '.implode(',',array_keys((array)$inv)).PHP_EOL;
+              echo 'ORIGINAL_JOB_ID '.(int)($inv->original_job_card_id??0).PHP_EOL;
+              echo 'ORIGINAL_JOB_EXISTS '.(int)$db::table('job_cards')->where('id',(int)($inv->original_job_card_id??0))->exists().PHP_EOL;
+              foreach($db::select('SHOW TABLES') as $t){
+                  $name=array_values((array)$t)[0];
+                  if(!preg_match('/invoice|credit_note|sales/i',$name))continue;
+                  $cols=$schema::getColumnListing($name);
+                  echo 'TABLE '.$name.' '.implode(',',$cols).PHP_EOL;
+                  if(in_array('invoice_id',$cols,true))echo 'LINKED_ROWS '.$name.' '.$db::table($name)->where('invoice_id',5)->count().PHP_EOL;
               }
-              foreach(['erp.invoices.show','erp.invoices.print'] as $name){
-                  $r=\Illuminate\Support\Facades\Route::getRoutes()->getByName($name);
-                  if($r)echo 'RESOLVED_ROUTE '.$name.' '.$r->getActionName().' '.$r->uri().PHP_EOL;
-              }
-          } finally {$db::rollBack();}
+              echo 'ADMIN_MODEL_EXISTS '.(int)class_exists(\App\Models\ErpAuthUser::class).PHP_EOL;
+          }finally{$db::rollBack();}
           PHP
-          echo INVOICE_READONLY_AUDIT_COMPLETE
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          f=Path('app/Http/Controllers/Web/AdminJobCardLifecyclePageController.php')
+          s=f.read_text(errors='replace')
+          for match in re.finditer(r'(?:private|protected|public) function admin\(',s):
+              print('ADMIN_GUARD',s[match.start():match.start()+700])
+          for f in [Path('resources/views/invoices/show.blade.php'),Path('resources/views/invoices/print.blade.php')]:
+              s=f.read_text(errors='replace')
+              print('VIEW',f)
+              for l in s.splitlines():
+                  if re.search(r'\$job->|@section|route\(',l): print('VIEW_LINE',l[:350])
+          PY
+          echo HISTORICAL_INVOICE_SECOND_AUDIT_COMPLETE
           REMOTE
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
