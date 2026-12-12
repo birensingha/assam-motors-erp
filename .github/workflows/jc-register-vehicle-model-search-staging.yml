@@ -51,12 +51,26 @@ jobs:
           ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
           cd "$ROOT"
           test -f artisan
-          TMP="$(mktemp -d)"
-          trap 'rm -rf "$TMP"' EXIT
-          curl -fsSL --retry 2 'https://raw.githubusercontent.com/birensingha/assam-motors-erp/7f719c36ace21a73b37ab1740cb4e1c4d6850136/deployment/live-fixes/JC_REGISTER_VEHICLE_MODEL_SEARCH/apply.py' -o "$TMP/apply.py"
-          python3 -m py_compile "$TMP/apply.py"
-          python3 "$TMP/apply.py" "$ROOT"
-          python3 "$TMP/apply.py" "$ROOT" --apply
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          f=Path('app/Http/Controllers/Web/AdminJobCardPageController.php')
+          s=f.read_text(errors='replace')
+          m=re.search(r'public function index\(',s)
+          end=re.search(r'\n\s*(?:public|private|protected)\s+function\s+',s[m.end():])
+          part=s[m.start():m.end()+end.start()]
+          for line in part.splitlines():
+              if not re.search(r'password|secret|credential|token',line,re.I):print('INDEX',line[:300])
+          for f in Path('app/Services').rglob('*.php'):
+              if 'job' not in f.name.lower():continue
+              lines=f.read_text(errors='replace').splitlines()
+              for i,line in enumerate(lines):
+                  if re.search(r'vehicle_reg_no.*like|like.*vehicle_reg_no|vehicle_reg_no.*\$like',line,re.I):
+                      print('SERVICE',f)
+                      for ln in lines[max(0,i-9):i+10]:
+                          if not re.search(r'password|secret|credential|token',ln,re.I):print('SEARCH',ln[:300])
+          print('READ_ONLY_SOURCE_AUDIT_COMPLETE')
+          PY
           REMOTE
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
