@@ -64,29 +64,29 @@ jobs:
           try{
             $card=DB::table('job_cards')->where('job_no','JC-20261205-00077')->where('vehicle_reg_no','AS01DU3790')->first();
             if(!$card)throw new RuntimeException('Target JC not found');
-            function report($label,$row,$fields){echo $label.'='.json_encode(array_intersect_key((array)$row,array_flip($fields)),JSON_INVALID_UTF8_SUBSTITUTE).PHP_EOL;}
-            report('JOB',$card,['id','job_no','status','invoice_id','vehicle_inward_at','created_at']);
+            function jc77AuditReport($label,$row,$fields){echo $label.'='.json_encode(array_intersect_key((array)$row,array_flip($fields)),JSON_INVALID_UTF8_SUBSTITUTE).PHP_EOL;}
+            jc77AuditReport('JOB',$card,['id','job_no','status','invoice_id','vehicle_inward_at','created_at']);
             $lines=DB::table('job_card_labour')->where('job_card_id',$card->id)->get();
             $osl=$lines->filter(fn($r)=>stripos((string)$r->description,'car wash')!==false || strtoupper((string)($r->mechanic_name??''))==='OSL');
-            foreach($osl as $row)report('BILLING',$row,['id','job_card_id','description','rot_code','mechanic_name','labour_rate','standard_hours','gst_percent','total','billing_included','created_at','updated_at','osl_master_id']);
+            foreach($osl as $row)jc77AuditReport('BILLING',$row,['id','job_card_id','description','rot_code','mechanic_name','labour_rate','standard_hours','gst_percent','total','billing_included','created_at','updated_at','osl_master_id']);
             $fields=['id','job_card_id','purchase_type','purchase_no','purchase_batch_no','purchase_line_no','purchase_date','description','supplier_invoice','vendor_id','osl_master_id','total_amount','customer_amount','customer_billing_status','customer_billing_line_id','job_card_labour_id','billing_line_id','labour_line_id','billing_line_created','deleted_at','record_status','created_at','updated_at'];
             $p=DB::table('workshop_purchases')->where('job_card_id',$card->id)->where('purchase_type','OSL')->get();
             echo 'TARGET_PURCHASE_COUNT='.$p->count().PHP_EOL;
-            foreach($p as $row)report('TARGET_PURCHASE',$row,$fields);
+            foreach($p as $row)jc77AuditReport('TARGET_PURCHASE',$row,$fields);
             $v=DB::table('workshop_vendors')->whereRaw('UPPER(vendor_name) = ?', ['MODERN CAR WASH'])->get(['id','vendor_name']);
             foreach($v as $vendor){
-              report('VENDOR',$vendor,['id','vendor_name']);
+              jc77AuditReport('VENDOR',$vendor,['id','vendor_name']);
               $p=DB::table('workshop_purchases')->where('vendor_id',$vendor->id)->where('purchase_type','OSL')->whereDate('purchase_date','2026-11-30')->get();
               echo 'NOV30_VENDOR_PURCHASE_COUNT='.$p->count().PHP_EOL;
-              foreach($p as $row)report('NOV30_PURCHASE',$row,$fields);
+              foreach($p as $row)jc77AuditReport('NOV30_PURCHASE',$row,$fields);
               if(Schema::hasTable('workshop_purchase_batches')){
                 $batches=$p->pluck('purchase_batch_no')->filter()->unique();
-                foreach(DB::table('workshop_purchase_batches')->whereIn('batch_no',$batches)->get() as $batch)report('NOV30_BATCH',$batch,['id','batch_no','vendor_id','purchase_date','supplier_invoice','grand_total','record_status']);
+                foreach(DB::table('workshop_purchase_batches')->whereIn('batch_no',$batches)->get() as $batch)jc77AuditReport('NOV30_BATCH',$batch,['id','batch_no','vendor_id','purchase_date','supplier_invoice','grand_total','record_status']);
               }
             }
             if(Schema::hasTable('job_card_change_audits')){
               foreach(DB::table('job_card_change_audits')->where('job_card_id',$card->id)->orderByDesc('id')->limit(40)->get() as $row){
-                if(stripos(json_encode($row,JSON_INVALID_UTF8_SUBSTITUTE),'osl')!==false)report('OSL_AUDIT',$row,['id','entity_type','entity_id','action','created_at']);
+                if(stripos(json_encode($row,JSON_INVALID_UTF8_SUBSTITUTE),'osl')!==false)jc77AuditReport('OSL_AUDIT',$row,['id','entity_type','entity_id','action','created_at']);
               }
             }
             echo 'JC77_READONLY_AUDIT_PASS';
