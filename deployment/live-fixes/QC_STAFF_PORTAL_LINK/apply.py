@@ -14,7 +14,7 @@ marker='AM_QC_PENDING_STAFF_PORTAL_LINK_V1'
 matches=[]
 installed=[]
 for p in (root/'resources/views/job-cards').rglob('*.blade.php'):
- s=p.read_text(errors='strict')
+ s=p.read_text(encoding='utf8',errors='surrogateescape')
  if marker in s:installed.append(p)
  if 'Open Admin QC Review' in s:matches.append(p)
 if installed and not matches:
@@ -23,7 +23,7 @@ if installed and not matches:
  if mode=='apply':subprocess.run(['php',str(verify)],cwd=root,check=True)
  sys.exit(0)
 assert not installed and len(matches)==1,'Expected one source view with old QC button: '+str(matches)
-p=matches[0];old=p.read_bytes();s=old.decode('utf8')
+p=matches[0];old=p.read_bytes();s=old.decode('utf8','surrogateescape')
 pattern=r'<a\b[^>]*>.*?Open Admin QC Review\s*</a>'
 # Match one anchor without consuming preceding links.
 pattern=r'<a\b(?:(?!</a>|<a\b).)*?Open Admin QC Review\s*</a>'
@@ -41,7 +41,7 @@ assert 'Open Admin QC Review' not in s
 print('STAFF_QC_SOURCE_VIEW='+str(p.relative_to(root)))
 print('STAFF_QC_LINK_BEFORE='+link)
 print('STAFF_QC_LINK_AFTER='+new)
-data=s.encode('utf8')
+data=s.encode('utf8','surrogateescape')
 with tempfile.TemporaryDirectory() as d:
  t=Path(d)/p.name;t.write_bytes(data);compiled=Path(d)/'compiled.php'
  code=r"require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();file_put_contents($argv[2],$app->make('blade.compiler')->compileString(file_get_contents($argv[1])));"
