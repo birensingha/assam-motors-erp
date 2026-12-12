@@ -1,0 +1,106 @@
+name: Sales Register Historical Invoice - STAGING
+on:
+  push:
+    branches: [fix/sales-register-historical-invoice-20261212]
+    paths: ['.github/workflows/sales-register-historical-invoice-staging.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: invoice-history-staging
+  cancel-in-progress: false
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Configure existing staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          install -d -m 700 ~/.ssh
+          ssh-keyscan -T 15 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Read-only invoice route and source inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -p "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=15 -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          routes=Path('routes/web.php').read_text(errors='replace')
+          for line in routes.splitlines():
+              if re.search(r'erp\.(invoices\.(show|print)|sales[^\x27"]*|invoice-credit-note\.print)',line): print('ROUTE',line[:450])
+          for f in Path('resources/views').rglob('*.blade.php'):
+              s=f.read_text(errors='replace')
+              if 'Sales Register' in s and 'Credit Notes' in s:
+                  for i,line in enumerate(s.splitlines(),1):
+                      if re.search(r'View Invoice|invoice.*route\(|route\(.*invoice|\$row.*url|\$r.*url|@forelse|@foreach',line,re.I):print('REGISTER',f,i,line[:450])
+          for f in Path('app/Http/Controllers/Web').glob('*.php'):
+              s=f.read_text(errors='replace')
+              if 'invoice' not in f.name.lower() and 'lifecycle' not in f.name.lower() and 'sales' not in f.name.lower():continue
+              lines=s.splitlines()
+              for i,line in enumerate(lines):
+                  if re.search(r'function (showInvoice|printInvoice|invoiceData|show\(|print\(|salesRegister)',line):
+                      print('METHOD',f)
+                      for ln in lines[i:i+95]:
+                          if re.search(r'password|secret|credential|token',ln,re.I):continue
+                          print('SRC',ln[:450])
+                          if ln.strip()=='}' and ln.startswith('    }'):break
+          PY
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app=require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $db=\Illuminate\Support\Facades\DB::class;
+          $db::statement('SET TRANSACTION READ ONLY');$db::beginTransaction();
+          try{
+              $inv=$db::table('invoices')->where('invoice_no','INV-2026-00005')->first();
+              if(!$inv)throw new RuntimeException('Invoice missing');
+              echo 'INVOICE id='.(int)$inv->id.' status='.$inv->status.' job_id='.(int)$inv->job_card_id.PHP_EOL;
+              echo 'JOB_EXISTS='.(int)$db::table('job_cards')->where('id',$inv->job_card_id)->exists().PHP_EOL;
+              if(\Illuminate\Support\Facades\Schema::hasTable('invoice_credit_notes')){
+                  $notes=$db::table('invoice_credit_notes')->where('invoice_id',$inv->id)->get();
+                  echo 'CREDIT_NOTE_COUNT='.$notes->count().PHP_EOL;
+                  foreach($notes as $n){
+                      $snap=json_decode((string)($n->original_snapshot??''),true);
+                      echo 'SNAPSHOT_VALID='.(int)is_array($snap).' HAS_JOB='.(int)isset($snap['job']).' PARTS='.count($snap['parts']??[]).' LABOUR='.count($snap['labour']??[]).PHP_EOL;
+                  }
+              }
+              foreach(['erp.invoices.show','erp.invoices.print'] as $name){
+                  $r=\Illuminate\Support\Facades\Route::getRoutes()->getByName($name);
+                  if($r)echo 'RESOLVED_ROUTE '.$name.' '.$r->getActionName().' '.$r->uri().PHP_EOL;
+              }
+          } finally {$db::rollBack();}
+          PHP
+          echo INVOICE_READONLY_AUDIT_COMPLETE
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
