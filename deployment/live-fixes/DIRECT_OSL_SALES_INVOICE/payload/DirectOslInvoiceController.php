@@ -131,4 +131,31 @@ final class DirectOslInvoiceController extends Controller
         },3);
         return redirect()->route('erp.invoices.show',$invoiceId);
     }
+
+    // Read only; invoice display uses the immutable sale-time service and vehicle data.
+    private function invoiceData(int $invoice): array
+    {
+        abort_unless(Schema::hasTable('direct_osl_invoice_details') && Schema::hasTable('direct_osl_invoice_lines'),503);
+        $source=DB::table('direct_invoice_requests')->where('invoice_id',$invoice)->where('source_kind','DIRECT_OSL')->first();
+        abort_unless($source,404);
+        $inv=DB::table('invoices')->where('id',$invoice)->whereNull('job_card_id')->first();
+        $vehicle=DB::table('direct_osl_invoice_details')->where('invoice_id',$invoice)->first();
+        $lines=DB::table('direct_osl_invoice_lines')->where('invoice_id',$invoice)->orderBy('id')->get();
+        abort_unless($inv && $vehicle && $lines->isNotEmpty(),409,'Original OSL invoice snapshot is incomplete.');
+        $ledger=DB::table('customer_ledger')->where('invoice_id',$invoice)->orderBy('id')->get();
+        return compact('inv','vehicle','lines','ledger','source');
+    }
+
+    public function show(Request $request,int $invoice): View
+    {
+        $this->admin($request);
+        return view('direct-osl-sales.show',$this->invoiceData($invoice));
+    }
+
+    public function print(Request $request,int $invoice): View
+    {
+        $this->admin($request);
+        return view('direct-osl-sales.print',$this->invoiceData($invoice));
+    }
+
 }
