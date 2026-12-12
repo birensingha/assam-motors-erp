@@ -36,7 +36,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -qq -y sshpass
           fi
-      - name: Read-only invoice route and source inspection
+      - name: Guarded staging deploy with historical invoice verification
         shell: bash
         run: |
           set -euo pipefail
@@ -51,43 +51,12 @@ jobs:
           ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
           cd "$ROOT"
           test -f artisan
-          php <<'PHP'
-          <?php
-          require 'vendor/autoload.php';
-          $app=require 'bootstrap/app.php';
-          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-          $db=\Illuminate\Support\Facades\DB::class;
-          $schema=\Illuminate\Support\Facades\Schema::class;
-          $db::statement('SET TRANSACTION READ ONLY');$db::beginTransaction();
-          try{
-              $inv=$db::table('invoices')->where('id',5)->first();
-              echo 'HEADER_COLUMNS '.implode(',',array_keys((array)$inv)).PHP_EOL;
-              echo 'ORIGINAL_JOB_ID '.(int)($inv->original_job_card_id??0).PHP_EOL;
-              echo 'ORIGINAL_JOB_EXISTS '.(int)$db::table('job_cards')->where('id',(int)($inv->original_job_card_id??0))->exists().PHP_EOL;
-              foreach($db::select('SHOW TABLES') as $t){
-                  $name=array_values((array)$t)[0];
-                  if(!preg_match('/invoice|credit_note|sales/i',$name))continue;
-                  $cols=$schema::getColumnListing($name);
-                  echo 'TABLE '.$name.' '.implode(',',$cols).PHP_EOL;
-                  if(in_array('invoice_id',$cols,true))echo 'LINKED_ROWS '.$name.' '.$db::table($name)->where('invoice_id',5)->count().PHP_EOL;
-              }
-              echo 'ADMIN_MODEL_EXISTS '.(int)class_exists(\App\Models\ErpAuthUser::class).PHP_EOL;
-          }finally{$db::rollBack();}
-          PHP
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          f=Path('app/Http/Controllers/Web/AdminJobCardLifecyclePageController.php')
-          s=f.read_text(errors='replace')
-          for match in re.finditer(r'(?:private|protected|public) function admin\(',s):
-              print('ADMIN_GUARD',s[match.start():match.start()+700])
-          for f in [Path('resources/views/invoices/show.blade.php'),Path('resources/views/invoices/print.blade.php')]:
-              s=f.read_text(errors='replace')
-              print('VIEW',f)
-              for l in s.splitlines():
-                  if re.search(r'\$job->|@section|route\(',l): print('VIEW_LINE',l[:350])
-          PY
-          echo HISTORICAL_INVOICE_SECOND_AUDIT_COMPLETE
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          curl -fsSL --retry 2 'https://raw.githubusercontent.com/birensingha/assam-motors-erp/01527767c2ffcbd3a0530d847ec9b3803c908438/deployment/live-fixes/SALES_HISTORICAL_INVOICE/apply.py' -o "$TMP/apply.py"
+          python3 -m py_compile "$TMP/apply.py"
+          python3 "$TMP/apply.py" "$ROOT"
+          python3 "$TMP/apply.py" "$ROOT" --apply
           REMOTE
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
