@@ -19,3 +19,12 @@ foreach(['AdminOslPurchaseBatchController','AdminPurchasePageController','AdminC
  else { $lines=explode("\n",$s);foreach($lines as $n=>$l)if(preg_match('/function |osl|counter/i',$l))echo ($n+1).' '.substr($l,0,1200).PHP_EOL; }
 }
 echo 'AUDIT_COMPLETE_NO_WRITES'.PHP_EOL;
+
+foreach(['Services/PurchaseService.php','Http/Controllers/Web/CounterPartsInvoiceController.php','Http/Controllers/Web/AdminServiceSalesRegisterController.php'] as $f){
+ $p=app_path($f);if(!is_file($p))continue;$s=file_get_contents($p);echo 'SOURCE '.$f.PHP_EOL;
+ if(str_contains($f,'PurchaseService')){foreach(['saveOslBatch','saveOsl','purchaseDetail'] as $m){$a=strpos($s,'function '.$m.'(');if($a!==false){$b=preg_match('/\n    (?:public|private|protected) function /',substr($s,$a),$mm,PREG_OFFSET_CAPTURE)?$a+$mm[0][1]:strlen($s);echo substr($s,$a,min(20000,$b-$a)).PHP_EOL;}}}
+ else echo substr($s,0,25000).PHP_EOL;
+}
+foreach(['purchases/osl-create.blade.php','purchases/osl-batch-edit.blade.php'] as $f){$s=file_get_contents(resource_path('views/'.$f));echo 'VIEW_FULL '.$f.PHP_EOL;echo substr($s,0,40000).PHP_EOL;}
+foreach(DB::select("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND (TABLE_NAME LIKE '%invoice%' OR TABLE_NAME LIKE '%sale%')") as $row)echo 'INVOICE_TABLE '.$row->t.PHP_EOL;
+echo 'AUDIT_DETAIL_COMPLETE_NO_WRITES'.PHP_EOL;
