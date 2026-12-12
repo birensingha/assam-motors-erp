@@ -1,0 +1,87 @@
+name: Direct OSL Invoice Receipt and Reversal Integration Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/direct-osl-sale-invoice-accounting-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect specific job without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          names=['AdminMoneyReceiptController','AdminInvoiceCreditNoteController','AdminReceiptReconciliationController','AdminMoneyReceiptVoidController']
+          for name in names:
+              p=Path('app/Http/Controllers/Web/'+name+'.php')
+              if not p.is_file():continue
+              print('CONTROLLER',name)
+              for i,line in enumerate(p.read_text(errors='replace').splitlines(),1):
+                  if re.search(r'password|secret|credential|csrf_token',line,re.I):continue
+                  if re.search(r'function |invoice|job_card_id|customer_ledger|credit_note|transaction|lockForUpdate|reference_type',line,re.I):
+                      print('SRC',i,line[:650])
+          for p in Path('app/Services').glob('*.php'):
+              if not re.search(r'receipt|payment|creditnote|invoice',p.name,re.I):continue
+              print('SERVICE',p.name)
+              for i,line in enumerate(p.read_text(errors='replace').splitlines(),1):
+                  if re.search(r'password|secret|credential|csrf_token',line,re.I):continue
+                  if re.search(r'function |job_card_id|whereNotNull|direct_invoice|customer_ledger|invoice_credit_notes',line,re.I):
+                      print('SRC',i,line[:650])
+          for p in [Path('resources/views/sales-register/service-index.blade.php'),Path('resources/views/invoices/print.blade.php')]:
+              if not p.exists():continue
+              print('VIEW',p)
+              for i,line in enumerate(p.read_text(errors='replace').splitlines(),1):
+                  if re.search(r'password|secret|credential|csrf_token|account_no|bank_account',line,re.I):continue
+                  if p.name=='service-index.blade.php' or re.search(r'GSTIN|CGST|SGST|IGST|company|address|place.of.supply|taxInvoice|taxable|logo',line,re.I):
+                      print('VIEW_SRC',i,line[:600])
+          print('DIRECT_OSL_ACCOUNTING_AUDIT_PASS')
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
