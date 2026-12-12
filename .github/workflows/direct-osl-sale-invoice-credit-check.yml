@@ -1,0 +1,65 @@
+name: Direct OSL Credit Note - READ ONLY
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths: ['.github/workflows/direct-osl-sale-invoice-credit-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: direct-osl-credit-check-staging
+  cancel-in-progress: false
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Configure existing staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          install -d -m 700 ~/.ssh
+          ssh-keyscan -T 15 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Validate credit note and synthetic print
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -p "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=15 -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          BASE='https://raw.githubusercontent.com/birensingha/assam-motors-erp/3e85e6aad7be2799538da3226e62936e9673a9cd/deployment/live-fixes/DIRECT_OSL_SALES_INVOICE'
+          mkdir -p "$TMP/payload"
+          for f in check_credit_note.py payload/DirectOslCreditNoteController.php payload/2026_12_12_180100_allow_direct_osl_credit_notes.php payload/credit-note.blade.php; do
+            curl -fsSL --retry 2 "$BASE/$f" -o "$TMP/$f"
+          done
+          python3 -m py_compile "$TMP/check_credit_note.py"
+          python3 "$TMP/check_credit_note.py" "$ROOT"
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
