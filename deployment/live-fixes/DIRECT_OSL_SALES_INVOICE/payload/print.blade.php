@@ -24,16 +24,17 @@ td{border-bottom:1px solid #dce6f0;vertical-align:top;padding:9px 6px}
 </style></head><body>
 <div class="print-tools"><button onclick="window.print()">🖨 Print / Save PDF</button></div>
 <div class="header">
- <div><div class="brand">ASSAM MOTORS</div><div class="subbrand">Outside Labour Services · assammotors.com</div></div>
- <div class="doc"><h1>DIRECT OSL SALES INVOICE</h1><p><strong>{{ $inv->invoice_no }}</strong></p><p>Date: {{ date('d-m-Y',strtotime($inv->invoice_date)) }}</p></div>
+ <div><div class="brand">ASSAM MOTORS</div><div class="subbrand">Outside Labour Services · assammotors.com</div><div>Bishnu Rabha Path, Hockey Stadium Rd, Sawkuchi, Guwahati – 781040, Assam</div><div>GSTIN: 18CAHPS7155P1ZQ · MSME: UDYAM-AS-03-0045843</div></div>
+ <div class="doc"><h1>TAX INVOICE — DIRECT OSL</h1><p><strong>{{ $inv->invoice_no }}</strong></p><p>Date: {{ date('d-m-Y',strtotime($inv->invoice_date)) }}</p></div>
 </div>
 @if(strtolower((string)$inv->status)==='reversed')<p style="font-weight:bold;color:#a23030">REVERSED — historical record, not payable</p>@endif
 <div class="billing">
- <div><small>Bill To</small><strong>{{ $inv->customer_name }}</strong><p>{{ $inv->customer_phone ?: 'Phone not recorded' }}</p></div>
+ <div><small>Bill To</small><strong>{{ $inv->customer_name }}</strong><p>{{ $inv->customer_phone ?: 'Phone not recorded' }}</p><p>{{ $vehicle->customer_address ?? '' }}</p>@if($vehicle->customer_gstin)<p>GSTIN: {{ $vehicle->customer_gstin }}</p>@endif<p>Place of Supply: {{ $vehicle->place_of_supply_name }} ({{ $vehicle->place_of_supply_code }})</p></div>
  <div><small>Document Type</small><strong>Direct OSL Sale — No Job Card</strong>
    <p>Vehicle: {{ $vehicle->vehicle_reg_no }}<br>{{ trim(($vehicle->vehicle_make??'').' '.($vehicle->vehicle_model??'').' '.($vehicle->vehicle_variant??'')) }}<br>KM: {{ $vehicle->odometer_km ?? '—' }}</p></div>
 </div>
-<table><thead><tr><th>#</th><th>OSL Service / Code</th><th>SAC</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc%</th><th class="num">Taxable</th><th class="num">GST%</th><th class="num">GST Amount</th><th class="num">Amount</th></tr></thead>
+@php $local=(string)$vehicle->place_of_supply_code==='18'; $cgst=0; $sgst=0; @endphp
+<table><thead><tr><th>#</th><th>OSL Service / Code</th><th>SAC</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc%</th><th class="num">Taxable</th><th class="num">GST%</th>@if($local)<th class="num">CGST</th><th class="num">SGST</th>@else<th class="num">IGST</th>@endif<th class="num">Amount</th></tr></thead>
 <tbody>
  @foreach($lines as $l)<tr>
  <td>{{ $loop->iteration }}</td>
@@ -44,12 +45,14 @@ td{border-bottom:1px solid #dce6f0;vertical-align:top;padding:9px 6px}
  <td class="num">{{ number_format((float)$l->discount_percent,2) }}</td>
  <td class="num">{{ number_format((float)$l->taxable_amount,2) }}</td>
  <td class="num">{{ number_format((float)$l->gst_percent,2) }}</td>
- <td class="num">{{ number_format((float)$l->gst_amount,2) }}</td>
+ @php $half=round((float)$l->gst_amount/2,2);$other=round((float)$l->gst_amount-$half,2);$cgst+=$half;$sgst+=$other; @endphp
+ @if($local)<td class="num">{{ number_format($half,2) }}</td><td class="num">{{ number_format($other,2) }}</td>@else<td class="num">{{ number_format((float)$l->gst_amount,2) }}</td>@endif
  <td class="num">{{ number_format((float)$l->total_amount,2) }}</td>
  </tr>@endforeach
 </tbody></table>
 <div class="totals">
  <div><span>Taxable OSL Value</span><b>₹{{ number_format((float)$inv->subtotal,2) }}</b></div>
+ @if($local)<div><span>CGST</span><b>₹{{ number_format($cgst,2) }}</b></div><div><span>SGST</span><b>₹{{ number_format($sgst,2) }}</b></div>@else<div><span>IGST</span><b>₹{{ number_format((float)$inv->gst_total,2) }}</b></div>@endif
  <div><span>GST Total</span><b>₹{{ number_format((float)$inv->gst_total,2) }}</b></div>
  <div><span>Round Off</span><b>₹{{ number_format((float)$inv->round_off,2) }}</b></div>
  <div><span>Paid</span><b>₹{{ number_format((float)$inv->paid_amount,2) }}</b></div>
