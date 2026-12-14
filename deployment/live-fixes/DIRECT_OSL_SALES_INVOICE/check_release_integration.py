@@ -59,7 +59,7 @@ new=r"""        if($category==='osl' && Schema::hasTable('direct_osl_invoice_lin
             $direct->selectRaw(implode(',',[
                 'd.id AS line_id',$convert('d.osl_code','rot_code'),$convert('d.osl_name','description'),
                 'd.qty AS standard_hours','d.rate AS labour_rate','d.discount_percent','d.discount_amount',
-                'd.total_amount AS total','d.gst_percent',$convert("'OSL'",'mechanic_name'),
+                'd.taxable_amount AS total','d.gst_percent',$convert("'OSL'",'mechanic_name'),
                 'i.id AS invoice_id',$convert('i.invoice_no','invoice_no'),'i.invoice_date',
                 $convert('i.status','invoice_status'),$convert('i.customer_name','customer_name'),
                 $convert('i.vehicle_reg_no','vehicle_reg_no'),'NULL AS job_card_id',
