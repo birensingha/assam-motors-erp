@@ -15,6 +15,7 @@
 <div class="dosl-fields">
 <label>Customer Master *<select name="customer_id" required><option value="">Select Customer</option>@foreach($customers as $c)<option value="{{ $c->id }}" @selected((string)old('customer_id')===(string)$c->id)>{{ $c->name }} · {{ $c->phone ?: $c->customer_code }}</option>@endforeach</select></label>
 <label>Invoice Date *<input type="date" name="invoice_date" required value="{{ old('invoice_date',now('Asia/Kolkata')->toDateString()) }}" max="{{ now('Asia/Kolkata')->toDateString() }}"></label>
+<label>Place of Supply *<select name="place_of_supply" required><option value="">Confirm State</option>@foreach($states as $code=>$state)<option value="{{ $code }}" @selected((string)old('place_of_supply','18')===(string)$code)>{{ $code }} — {{ $state }}</option>@endforeach</select></label>
 </div></div>
 <div class="dosl-card"><h2>Vehicle Details — Manual Entry</h2>
 <div class="dosl-fields">
@@ -31,6 +32,7 @@
 <div><span>GST Amount</span><strong id="dosl-tax">0.00</strong></div>
 <div><span>Round Off</span><strong id="dosl-round">0.00</strong></div>
 <div><span>Grand Total ₹</span><strong id="dosl-grand">0.00</strong></div></div></div>
+<div class="dosl-card"><label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="confirmed_tax" value="1" required style="width:16px;height:16px" @checked(old('confirmed_tax'))> Confirm customer GST details and place of supply are correct.</label></div>
 <div class="dosl-actions"><a href="{{ route('erp.sales-register.index') }}" class="dosl-btn light">Cancel</a><button class="dosl-btn" id="dosl-save" type="submit" @disabled(!$postingEnabled)>Save &amp; Generate Invoice</button></div>
 </form></div>
 <template id="dosl-template"><tr>
