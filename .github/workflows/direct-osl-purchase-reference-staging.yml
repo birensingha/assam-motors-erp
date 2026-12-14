@@ -26,7 +26,10 @@ jobs:
           set -euo pipefail
           test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
           install -d -m 700 ~/.ssh
-          ssh-keyscan -T 15 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
           test -s ~/.ssh/known_hosts
           if [ -n "$KEY" ]; then
             printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
