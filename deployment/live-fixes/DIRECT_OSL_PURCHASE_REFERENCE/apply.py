@@ -35,8 +35,10 @@ s=once(s,"        $presetJobId = max(0,(int)$request->query('job_card_id',0));",
         $presetJobId = max(0,(int)$request->query('job_card_id',0));""")
 # normalize collection or array, because searchJobs returns array as evidenced by Blade array rows.
 s=s.replace("        foreach($directChoices->groupBy('invoice_id')", "        $jobs=collect($jobs)->values()->all();\n        foreach($directChoices->groupBy('invoice_id')",1)
-s=once(s,"return (int)($line['job_card_id'] ?? 0) > 0","return (int)($line['job_card_id'] ?? 0) !== 0")
-s=once(s,"        $payload = [\n            'vendor_id' => $request->input('vendor_id'),\n            'supplier_invoice' => $request->input('supplier_invoice'),\n            'purchase_date' => $request->input('purchase_date'),\n            'notes' => $request->input('notes'),\n            'lines' => $lines,\n        ];",r"""        foreach($lines as &$line){
+a=s.index("    public function storeOsl(");b=s.index("    public function partSearch(",a)
+ss=s[a:b]
+ss=once(ss,"return (int)($line['job_card_id'] ?? 0) > 0","return (int)($line['job_card_id'] ?? 0) !== 0")
+ss=once(ss,"        $payload = [\n            'vendor_id' => $request->input('vendor_id'),\n            'supplier_invoice' => $request->input('supplier_invoice'),\n            'purchase_date' => $request->input('purchase_date'),\n            'notes' => $request->input('notes'),\n            'lines' => $lines,\n        ];",r"""        foreach($lines as &$line){
             // Never accept arbitrary direct link fields from a submitted form.
             unset($line['direct_osl_invoice_id'],$line['direct_osl_invoice_line_id']);
             $ref=filter_var($line['job_card_id']??null,FILTER_VALIDATE_INT);
@@ -54,6 +56,7 @@ s=once(s,"        $payload = [\n            'vendor_id' => $request->input('vend
             'notes' => $request->input('notes'),
             'lines' => $lines,
         ];""")
+s=s[:a]+ss+s[b:]
 # Scope validator replacement to storeOsl in case similar parts forms exist.
 a=s.index("    public function storeOsl(");b=s.index("    public function partSearch(",a)
 ss=s[a:b]
