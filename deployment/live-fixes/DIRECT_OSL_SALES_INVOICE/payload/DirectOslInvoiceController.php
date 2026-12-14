@@ -33,7 +33,8 @@ final class DirectOslInvoiceController extends Controller
             ->get(['id','osl_code','osl_name','sac_code','gst_percent']);
         return view('direct-osl-sales.create',[
             'customers'=>$customers,'services'=>$services,'requestKey'=>(string)Str::uuid(),
-            'postingEnabled'=>false,
+            'postingEnabled'=>config('direct_osl.posting_enabled')===true,
+            'states'=>config('direct_osl.states',[]),
         ]);
     }
 
@@ -53,6 +54,8 @@ final class DirectOslInvoiceController extends Controller
             'request_key'=>['required','uuid'],
             'customer_id'=>['required','integer','min:1'],
             'invoice_date'=>['required','date_format:Y-m-d','before_or_equal:'.now('Asia/Kolkata')->toDateString()],
+            'place_of_supply'=>['required','string',\Illuminate\Validation\Rule::in(array_keys(config('direct_osl.states',[])))],
+            'confirmed_tax'=>['required','accepted'],
             'vehicle_reg_no'=>['required','string','max:40','regex:/^[A-Za-z0-9 -]+$/'],
             'vehicle_make'=>['nullable','string','max:100'],
             'vehicle_model'=>['nullable','string','max:100'],
@@ -77,6 +80,13 @@ final class DirectOslInvoiceController extends Controller
             if($lock->invoice_id)return (int)$lock->invoice_id;
             $customer=DB::table('am_customer_master')->where('id',$data['customer_id'])->first();
             if(!$customer)throw ValidationException::withMessages(['customer_id'=>'Select a valid customer.']);
+            $states=config('direct_osl.states',[]);
+            $place=(string)$data['place_of_supply'];
+            $gstin=strtoupper(trim((string)($customer->gstin??'')));
+            if($gstin!=='' && (!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$gstin) || !array_key_exists(substr($gstin,0,2),$states)))
+                throw ValidationException::withMessages(['customer_id'=>'Correct the Customer Master GSTIN before posting.']);
+            if($gstin!=='' && trim((string)($customer->address??''))==='')
+                throw ValidationException::withMessages(['customer_id'=>'Registered customer address is required.']);
             $rows=[];$taxable=0.0;$gstTotal=0.0;
             foreach($data['items'] as $item){
                 $master=DB::table('workshop_osl_master')->where('id',$item['osl_master_id'])->where('active',1)->lockForUpdate()->first();
@@ -116,6 +126,8 @@ final class DirectOslInvoiceController extends Controller
                 'invoice_id'=>$id,'vehicle_reg_no'=>$vehicle,'vehicle_make'=>$data['vehicle_make']??null,
                 'vehicle_model'=>$data['vehicle_model']??null,'vehicle_variant'=>$data['vehicle_variant']??null,
                 'odometer_km'=>$data['odometer_km']??null,'created_at'=>$now,
+                'customer_gstin'=>$gstin?:null,'customer_address'=>$customer->address??null,
+                'place_of_supply_code'=>$place,'place_of_supply_name'=>$states[$place],
             ]);
             foreach($rows as $row)DB::table('direct_osl_invoice_lines')->insert(['invoice_id'=>$id]+$row);
             DB::table('customer_ledger')->insert([
@@ -143,7 +155,8 @@ final class DirectOslInvoiceController extends Controller
         $lines=DB::table('direct_osl_invoice_lines')->where('invoice_id',$invoice)->orderBy('id')->get();
         abort_unless($inv && $vehicle && $lines->isNotEmpty(),409,'Original OSL invoice snapshot is incomplete.');
         $ledger=DB::table('customer_ledger')->where('invoice_id',$invoice)->orderBy('id')->get();
-        return compact('inv','vehicle','lines','ledger','source');
+        $creditNote=DB::table('invoice_credit_notes')->where('invoice_id',$invoice)->where('status','posted')->first();
+        return compact('inv','vehicle','lines','ledger','source','creditNote');
     }
 
     public function show(Request $request,int $invoice): View
