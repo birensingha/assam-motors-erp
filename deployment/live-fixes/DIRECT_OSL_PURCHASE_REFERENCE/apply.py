@@ -126,15 +126,8 @@ s=once(s,"note.textContent='Only this Job Card’s transferred Estimate/OSL bill
 s=once(s,"  master.value=mm?.value||'';\n  description.value=String(x.description||'');","  master.value=x.direct_osl?([...master.options].some(o=>o.value===String(x.osl_master_id))?String(x.osl_master_id):''):(mm?.value||'');\n  description.value=String(x.description||'');\n  if(x.direct_osl){const qty=row.querySelector('.qty');if(qty)qty.value=String(x.standard_hours||1);}")
 # clear stale line/price when direct invoice changes; keep original JC handling.
 s=once(s,"  job.value=o.value;filter.value=o.label;","  match.value='';job.value=o.value;filter.value=o.label;")
-# Add keyboard arrow navigation on existing dropdown (the old Enter behavior remains as default).
-s=once(s,"   if(e.key==='Escape')close();\n   if(e.key==='Enter'){\n    const first=menu.querySelector('button.am232-job-choice');",r"""   if(e.key==='Escape')close();
-   if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!menu.hidden){
-     const choices=[...menu.querySelectorAll('button.am232-job-choice')];
-     if(choices.length){e.preventDefault();const i=choices.findIndex(b=>b.dataset.active==='1');const n=i<0?(e.key==='ArrowDown'?0:choices.length-1):(i+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length;
-       choices.forEach((b,k)=>{b.dataset.active=k===n?'1':'0';b.style.background=k===n?'#dceeff':'';});choices[n].scrollIntoView({block:'nearest'});}
-   }
-   if(e.key==='Enter'){
-    const first=menu.querySelector('button.am232-job-choice[data-active="1"]')||menu.querySelector('button.am232-job-choice');""")
+# Preserve existing capture-phase keyboard handling in the Blade view.
+s=once(s,".find(row=>!row.querySelector('.job-card')?.value);",".find(row=>row.dataset.amOslAutoBlank!=='1'&&!row.querySelector('.job-card')?.value);")
 src[js]=s
 src[show]=once(src[show],'@else<span class="badge stock">STOCK</span>@endif',r"""@elseif(!empty($line['direct_osl_invoice_id']))<a href="{{ route('erp.invoices.show',$line['direct_osl_invoice_id']) }}"><strong>Direct OSL Invoice #{{ $line['direct_osl_invoice_id'] }}</strong></a><br><small>{{ $line['direct_vehicle_reg_no'] }}</small>@else<span class="badge stock">STOCK</span>@endif""")
 src[printview]=once(src[printview],"{{ $line['job_no'] ? $line['job_no'].' / '.$line['vehicle_reg_no'] : 'STOCK' }}",r"""{{ $line['job_no'] ? $line['job_no'].' / '.$line['vehicle_reg_no'] : (!empty($line['direct_osl_invoice_id']) ? 'Direct OSL Invoice #'.$line['direct_osl_invoice_id'].' / '.$line['direct_vehicle_reg_no'] : 'STOCK') }}""")
