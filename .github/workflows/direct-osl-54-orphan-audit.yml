@@ -1,0 +1,97 @@
+name: Direct OSL Invoice 54 Orphan Reference Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/direct-osl-54-orphan-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect invoice and dependent references without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          use Illuminate\Support\Facades\DB;
+          DB::statement('SET TRANSACTION READ ONLY');DB::beginTransaction();
+          try{
+            $id=54;$no='INV-2026-00054';
+            $inv=DB::table('invoices')->where('id',$id)->first();
+            if($inv){$safe=array_intersect_key((array)$inv,array_flip(['id','invoice_no','source_kind','status','job_card_id','grand_total','paid_amount','balance_due','gst_total']));echo 'TARGET_INVOICE '.json_encode($safe).PHP_EOL;}else echo "TARGET_INVOICE MISSING\n";
+            $cols=DB::select("SELECT TABLE_NAME AS t,COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND (COLUMN_NAME IN ('invoice_id','direct_osl_invoice_id','invoice_no','original_invoice_id','source_invoice_id','reference_no','reference_id','source_id','ref_id','against_invoice_id','sales_invoice_id','allocated_invoice_id','document_no','ref_no','source_ref','source_no') OR TABLE_NAME IN ('direct_osl_invoice_details','direct_osl_invoice_lines','direct_osl_invoice_requests','customer_ledger','workshop_purchases','invoice_credit_notes','money_receipts'))");
+            $tables=[];
+            foreach($cols as $col)$tables[$col->t][]=$col->c;
+            foreach($tables as $t=>$fields){
+              if(!preg_match('/^[a-zA-Z0-9_]+$/D',$t))continue;
+              $hits=[];
+              foreach($fields as $c){
+                if(in_array($c,['invoice_id','direct_osl_invoice_id','original_invoice_id','source_invoice_id','against_invoice_id','sales_invoice_id','allocated_invoice_id'],true))$n=DB::table($t)->where($c,$id)->count();
+                elseif(in_array($c,['invoice_no','reference_no','document_no','ref_no','source_ref','source_no'],true))$n=DB::table($t)->where($c,$no)->count();
+                else continue;
+                if($n)$hits[$c]=$n;
+              }
+              if($hits||preg_match('/direct_osl|receipt|ledger|credit_note|workshop_purchase/',$t))echo 'REF_TABLE '.$t.' '.json_encode($hits).' COLUMNS '.implode(',',$fields).PHP_EOL;
+              if(in_array($t,['direct_osl_invoice_details','direct_osl_invoice_lines','direct_osl_invoice_requests','workshop_purchases'],true)&&$hits){
+                $q=DB::table($t)->where(function($q)use($hits,$id,$no){foreach($hits as $c=>$n)$q->orWhere($c,str_ends_with($c,'_id')?$id:$no);});
+                $safe=array_intersect($fields,['id','invoice_id','direct_osl_invoice_id','direct_osl_invoice_line_id','status','record_status','grand_total','total_amount','total','purchase_type']);
+                if($safe)echo 'TARGET_ROWS '.$t.' '.json_encode($q->limit(15)->get(array_values($safe))).PHP_EOL;
+              }
+            }
+            echo "DIRECT_OSL_ORPHAN_AUDIT_PASS; NO_DB_WRITES\n";
+          }finally{DB::rollBack();}
+          PHP
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in Path('app/Http/Controllers/Web').glob('*DirectOsl*php'):
+              print('CONTROLLER',p)
+              for i,l in enumerate(p.read_text().splitlines(),1):
+                  if any(x in l for x in ['409','direct_osl_invoice_details','direct_osl_invoice_lines','customer_ledger','invoice_requests','function show','function print']):print(i,l[:700])
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
