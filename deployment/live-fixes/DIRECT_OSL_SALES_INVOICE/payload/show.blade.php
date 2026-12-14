@@ -12,6 +12,21 @@
    <a class="btn" href="{{ route('erp.direct-osl-sales.create') }}">+ New OSL Sale</a>
    <a class="btn" href="{{ route('erp.sales-register.index') }}">Register</a></div>
  </div>
+ @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
+ @if(config('direct_osl.posting_enabled')===true && in_array(strtolower((string)$inv->status),['issued','part_paid'],true) && (float)$inv->balance_due>0)
+ <div class="card section-gap"><a class="btn primary" href="{{ route('erp.money-receipts.create',['customer'=>$inv->customer_id,'invoice'=>$inv->id]) }}">+ Money Receipt</a></div>
+ @endif
+ @if($creditNote)<div class="card section-gap"><a class="btn" href="{{ route('erp.invoice-credit-note.print',$creditNote->id) }}">View Credit Note {{ $creditNote->credit_note_no }}</a></div>
+ @elseif(config('direct_osl.posting_enabled')===true && strtolower((string)$inv->status)==='issued' && (float)$inv->paid_amount===0.0)
+ <details class="card section-gap"><summary>Credit Note / Full Reversal (unpaid invoice)</summary>
+ <form method="post" action="{{ route('erp.direct-osl-sales.credit-note.post',$inv->id) }}" onsubmit="return confirm('Post full Credit Note? Original invoice will be retained.')">
+ @csrf
+ <label>Credit Date <input type="date" name="credit_date" value="{{ now('Asia/Kolkata')->toDateString() }}" required></label>
+ <label>Reason <input type="text" name="reason" minlength="12" maxlength="500" required></label>
+ <label><input type="checkbox" name="confirmed_finance" value="1" required> Finance confirmation</label>
+ <button type="submit" class="btn">Post Credit Note</button>
+ </form></details>
+ @endif
  @if(session('success'))<div class="alert success">{{ session('success') }}</div>@endif
  <div class="card section-gap">
   <div class="section-head"><h2 class="section-title">Customer / Billing</h2><span>DIRECT OSL SALE · {{ strtoupper($inv->status) }}</span></div>
