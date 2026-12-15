@@ -15,7 +15,7 @@ $user=\App\Models\ErpAuthUser::query()->where('active',1)->where('role','admin')
 $session=$app['session']->driver();$session->start();$app['view']->share('errors',new \Illuminate\Support\ViewErrorBag());$app['auth']->setUser($user);
 function req($name,$payload=[],$method='GET'){
  global $app,$user,$session;
- $r=Request::create(route($name),$method,$payload);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->setRouteResolver(fn()=>app('router')->getRoutes()->getByName($name));$app->instance('request',$r);$app['url']->setRequest($r);return $r;
+ $r=Request::create(route($name),$method,$payload);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$route=app('router')->getRoutes()->getByName($name);$route->bind($r);$r->setRouteResolver(fn()=>$route);$app->instance('request',$r);$app['url']->setRequest($r);return $r;
 }
 $svc=app(ExpensePaymentService::class);$multi=app(MultiPurchasePaymentService::class);$ctrl=app(AdminExpensePaymentPageController::class);
 $src=collect($svc->payableSources())->keyBy('key');
