@@ -67,7 +67,7 @@ final class AdminUniversalSearchController extends Controller
                 foreach($fields as $f){
                     // All identifiers are from this static allowlist; literal user text is bound.
                     $w->orWhereRaw("LOCATE(LOWER(?),LOWER(COALESCE(CAST($f AS CHAR),''))) > 0",[$token]);
-                    if(preg_match('/^[a-z0-9-]+$/i',$token)&&preg_match('/registration_no|vehicle_reg_no/',$f))
+                    if(preg_match('/^[a-z0-9-]+$/i',$token)&&str_replace('-','',$token)!==''&&preg_match('/registration_no|vehicle_reg_no/',$f))
                         $w->orWhereRaw("LOCATE(LOWER(?),LOWER(REPLACE(REPLACE(COALESCE($f,''),' ',''),'-',''))) > 0",[str_replace('-','',$token)]);
                 }
                 if($spec['amount']!==''&&preg_match('/^[0-9]+(?:\.[0-9]{1,2})?$/D',$token))
