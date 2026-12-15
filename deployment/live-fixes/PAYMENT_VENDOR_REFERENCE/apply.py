@@ -83,7 +83,7 @@ s=once(s,a,a+r"""
    if(!vendorById.has(o.value))vendorById.set(o.value,o.textContent.trim());
  });""")
 a="<script>window.AM_PAYMENT_SOURCES=@json($sources);window.AM_PAYMENT_PRESET=@json(['source'=>request('source'),'id'=>request('id')]);</script>"
-s=once(s,a,"""<script>window.AM_PAYMENT_SOURCES=@json($sources);window.AM_PAYMENT_PRESET=@json(['source'=>request('source'),'id'=>request('id'),'vendorExpense'=>old('am_vendor_expense_ref')?old('source_key'):null,'vendorId'=>old('am_vendor_expense_ref')?old('vendor_id'):null]);</script>""")
+s=once(s,a,"""<script>window.AM_PAYMENT_SOURCES=@json($sources);window.AM_PAYMENT_PRESET={{ \\Illuminate\\Support\\Js::from(['source'=>request('source'),'id'=>request('id'),'vendorExpense'=>old('am_vendor_expense_ref')?old('source_key'):null,'vendorId'=>old('am_vendor_expense_ref')?old('vendor_id'):null]) }};</script>""")
 a=" let active=null,matching=[],focused=-1;"
 s=once(s,a,a+r"""
  // AM_VENDOR_EXPENSE_REFERENCE_V1: single expense reference uses existing source_key.
