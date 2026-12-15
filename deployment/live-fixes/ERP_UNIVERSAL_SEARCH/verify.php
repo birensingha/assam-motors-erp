@@ -13,7 +13,7 @@ $session=$app['session']->driver();$session->start();$app['view']->share('errors
 $ctrl=app(AdminUniversalSearchController::class);
 function req($payload=[],$auth=true){
  global $app,$route,$user,$session;
- $r=Request::create(route('erp.universal-search'),'GET',$payload);$r->setUserResolver(fn()=>$auth?$user:null);$r->setLaravelSession($session);$route->bind($r);$r->setRouteResolver(fn()=>$route);$app->instance('request',$r);$app['url']->setRequest($r);return $r;
+ $r=Request::create(route('erp.universal-search'),'GET',$payload);$r->setUserResolver(fn()=>$auth?$user:null);$r->setLaravelSession($session);$route->bind($r);$r->setRouteResolver(fn()=>$route);$app->instance('request',$r);$app['url']->setRequest($r);$r->setUserResolver(fn()=>$auth?$user:null);return $r;
 }
 function search($q,$module='all',$page=1){
  global $ctrl;
