@@ -13,8 +13,9 @@ if marker in s:
  print('ROT_SINGLE_ROW_ALREADY_INSTALLED');sys.exit(0)
 for anchor in ['AM_ROT_STRAIGHT_ALIGNMENT_V1','am95-completed-actions','job-cards.rot-time-editor']:
  assert anchor in s,'Missing '+anchor
-p2=root/'resources/views/job-cards/completed-rot-void.blade.php'
-assert 'am122-rot-inline-tools' in p2.read_text(errors='replace'),'Missing dynamic toolbar'
+matches=[p for p in (root/'resources/views/job-cards').rglob('completed-rot-void.blade.php') if 'am122-rot-inline-tools' in p.read_text(errors='replace')]
+assert len(matches)==1,'Missing or ambiguous dynamic toolbar'
+print('ROT_SINGLE_ROW_TOOLBAR_SOURCE',matches[0].relative_to(root))
 css=r'''
 {{-- AM_ROT_SINGLE_ACTION_ROW_V2: keep existing controls, events and forms. --}}
 <style id="AM_ROT_SINGLE_ACTION_ROW_V2">
