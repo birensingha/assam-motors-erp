@@ -23,7 +23,7 @@ css="""
 """
 if new.count('</style>')!=1:raise RuntimeError('STOP style anchor mismatch')
 new=new.replace('</style>',css+'</style>',1)
-if not new.index('class="am-grn-head-row"')<new.index('class="am-grn-head-actions"')<new.index('<section class="panel">'):raise RuntimeError('STOP placement mismatch')
+if not new.index('class="am-grn-head-row"')<new.index('class="actions am-grn-head-actions"')<new.index('<section class="panel">'):raise RuntimeError('STOP placement mismatch')
 def run(args):return subprocess.check_output(args,cwd=root,text=True,timeout=120)
 def put(s):
  with tempfile.NamedTemporaryFile(mode='w',dir=p.parent,delete=False) as f:f.write(s);tmp=Path(f.name)
