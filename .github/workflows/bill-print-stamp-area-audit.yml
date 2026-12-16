@@ -55,23 +55,15 @@ jobs:
           test -f artisan
           python3 - <<'PY'
           from pathlib import Path
-          import re
           root=Path('resources/views')
           for p in sorted(root.rglob('*.blade.php')):
-              if not any(x in p.name.lower() for x in ['print','invoice','summary','voucher','receipt','credit-note']):continue
+              if not any(x in p.name.lower() for x in ['print','credit-note']):continue
               s=p.read_text()
-              lines=s.splitlines()
-              matches=[i for i,l in enumerate(lines) if re.search(r'for\s+assam\s+motors|authori[sz]ed signat|authori[sz]ed by assam|for\s+ASSAM\s+MOTORS',l,re.I)]
-              if not matches:continue
-              print('PRINT_VIEW',p)
-              for i in matches:
-                  for j in range(max(0,i-2),min(len(lines),i+3)):print('FOOT',j+1,lines[j][:1800])
-              for i,l in enumerate(lines):
-                  if re.search(r'\.(?:foot(?:er)?|sign(?:ature)?|auth(?:orized)?)[\s.{:#>]|@page',l,re.I):print('CSS',i+1,l[:1500])
-          p=Path('resources/views/procurement/grn-print.blade.php')
-          print('GRN_PRINT_SOURCE_BEGIN')
-          print(p.read_text())
-          print('GRN_PRINT_SOURCE_END')
+              print('PRINT_PATH',p)
+              if '<html' not in s.lower():continue
+              print('TAIL_BEGIN',p)
+              for i,l in enumerate(s.splitlines()[-60:],1):print('TAIL',l[:1300])
+              print('TAIL_END')
           PY
           REMOTE
       - name: Cleanup
