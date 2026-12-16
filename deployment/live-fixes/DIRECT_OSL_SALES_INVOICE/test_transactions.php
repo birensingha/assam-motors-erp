@@ -65,6 +65,27 @@ try{
     $view=$report->osl(doslRequest('GET','/erp/sales-register/osl',['q'=>$token]));
     $data=$view->getData();checkDosl((int)$data['summary']->invoice_count===1 && (int)$data['summary']->item_count===1 && $cents($data['summary']->net_sales)===33898,'OSL register totals');
     echo 'DIRECT_OSL_INVOICE_LEDGER_REGISTER_RENDER_IDEMPOTENCY_PASS'.PHP_EOL;
+    // Exercise incomplete snapshots on the temporary test invoice only; restore via savepoint.
+    foreach(['direct_osl_invoice_details','direct_osl_invoice_lines'] as $missingTable){
+        DB::beginTransaction();
+        try{
+            DB::table($missingTable)->where('invoice_id',$id1)->delete();
+            $recovery=$life->showInvoice(doslRequest('GET','/erp/invoices/'.$id1),$id1)->render();
+            checkDosl(str_contains($recovery,'Original invoice snapshot incomplete.'),'Recovery display missing');
+            checkDosl(!str_contains($recovery,'Post Credit Note') && !str_contains($recovery,'+ Money Receipt'),'Unsafe recovery actions exposed');
+            try{
+                $life->printInvoice(doslRequest('GET','/erp/invoices/'.$id1),$id1);
+                throw new RuntimeException('Incomplete snapshot print was allowed');
+            }catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e){
+                checkDosl($e->getStatusCode()===409,'Unexpected print rejection status');
+            }
+            $deny(fn()=>$credit->post(doslRequest('POST','/erp/direct-osl-sales/'.$id1.'/credit-note',['reason'=>'Rollback-only missing snapshot test','credit_date'=>$date,'confirmed_finance'=>'1']),$id1));
+            checkDosl(DB::table('invoice_credit_notes')->where('invoice_id',$id1)->count()===0,'Unexpected credit note');
+            checkDosl(DB::table('customer_ledger')->where('invoice_id',$id1)->count()===1,'Ledger changed');
+        }finally{DB::rollBack();}
+    }
+    checkDosl(DB::table('direct_osl_invoice_details')->where('invoice_id',$id1)->count()===1 && DB::table('direct_osl_invoice_lines')->where('invoice_id',$id1)->count()===1,'Snapshot savepoint restoration failed');
+    echo 'DIRECT_OSL_INCOMPLETE_SNAPSHOT_READ_ONLY_PASS'.PHP_EOL;
     $receipt->store(doslRequest('POST','/erp/money-receipts',['request_key'=>$payKey,'receipt_date'=>$date,'customer_id'=>$customer->id,'reference_type'=>'against_reference','invoice_id'=>$id1,'payment_mode'=>'Cash','cash_amount'=>100,'online_amount'=>0,'notes'=>'Rollback-only direct OSL test']));
     $row=DB::table('invoices')->where('id',$id1)->first();
     checkDosl($row->status==='part_paid' && $cents($row->paid_total)===10000 && $cents($row->balance_due)===30000,'Receipt balance');
