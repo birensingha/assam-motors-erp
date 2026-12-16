@@ -54,7 +54,9 @@ try{
     if(!str_contains($html,'INV-2026-00054'))throw new RuntimeException('Invoice identity absent');
     $missing=!DB::table('direct_osl_invoice_details')->where('invoice_id',$id)->exists()||!DB::table('direct_osl_invoice_lines')->where('invoice_id',$id)->exists();
     if($missing){
-        if(empty($data['snapshotIssues'])||!str_contains($html,'Original invoice snapshot incomplete.')||str_contains($html,'Post Credit Note'))throw new RuntimeException('Recovery screen guards failed');
+        $reversed=strtolower((string)$inv->status)==='reversed' && DB::table('customer_ledger')->where('invoice_id',$id)->where('reference_type','OSL_RECOVERY')->exists();
+        $expected=$reversed?'Internal accounting reversal posted.':'Original invoice snapshot incomplete.';
+        if(empty($data['snapshotIssues'])||!str_contains($html,$expected)||str_contains($html,'Post Credit Note'))throw new RuntimeException('Recovery screen guards failed');
         try{$controller->printInvoice($req,$id);throw new RuntimeException('Incomplete print was allowed');}
         catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e){if($e->getStatusCode()!==409)throw $e;}
         echo 'DIRECT_OSL_54_RECOVERY_READ_ONLY_RENDER_PASS'.PHP_EOL;
