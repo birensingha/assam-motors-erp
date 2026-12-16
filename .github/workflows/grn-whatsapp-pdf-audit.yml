@@ -1,0 +1,85 @@
+name: GRN WhatsApp PDF Capability Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/grn-whatsapp-pdf-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect available PDF renderer and GRN vendor phone
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          use Illuminate\Support\Facades\DB;
+          foreach(['Dompdf\\Dompdf','Barryvdh\\DomPDF\\Facade\\Pdf','Mpdf\\Mpdf','TCPDF','Spatie\\Browsershot\\Browsershot'] as $c)echo 'PDF_CLASS '.$c.' '.(class_exists($c)?'YES':'NO').PHP_EOL;
+          foreach(DB::select("SHOW COLUMNS FROM workshop_vendors") as $c)echo 'VENDOR_COLUMN '.$c->Field.PHP_EOL;
+          echo 'GRN_WITH_VENDOR_PHONE_COUNT '.DB::table('am260_grns as g')->join('workshop_vendors as v','g.vendor_id','=','v.id')->whereNotNull('v.mobile')->where('v.mobile','<>','')->count().PHP_EOL;
+          PHP
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,shutil
+          for exe in ['wkhtmltopdf','chromium','chromium-browser','google-chrome','weasyprint']:
+              print('PDF_BIN',exe,'YES' if shutil.which(exe) else 'NO')
+          p=Path('app/Http/Controllers/Web/AdminProcurementGrnController.php')
+          s=p.read_text();a=s.index('    public function printReceipt(');b=s.index('    public function showReceipt(',a)
+          print('GRN_PRINT_CONTROLLER',s[a:b])
+          p=Path('resources/views/procurement/grn-print.blade.php')
+          for i,l in enumerate(p.read_text().splitlines(),1):
+              if any(x in l for x in ['.tools','print-tools','window.print','vendor_mobile','am-print-signoff','</body>']):print('GRN_VIEW',i,l[:3000])
+          for i,l in enumerate(Path('routes/web.php').read_text().splitlines(),1):
+              if 'procurement.grn.print' in l:print('GRN_ROUTE',i,l)
+          for p in Path('app').rglob('*.php'):
+              if re.search(r'pdf|whatsapp|feedback|healthreport',p.name,re.I):
+                  for i,l in enumerate(p.read_text(errors='replace').splitlines(),1):
+                      if re.search(r'Dompdf|Mpdf|TCPDF|Pdf::|wa\.me|api\.whatsapp\.com|application/pdf',l,re.I) and not re.search(r'token|secret|password|api.key',l,re.I):print('EXISTING',p,i,l[:300])
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
