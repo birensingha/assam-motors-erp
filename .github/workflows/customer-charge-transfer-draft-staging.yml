@@ -56,7 +56,7 @@ jobs:
           test -f artisan
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          BASE='https://raw.githubusercontent.com/birensingha/assam-motors-erp/d5a652a11f869a61bb4d015d0c2eca1398313881/deployment/live-fixes/CUSTOMER_CHARGE_TRANSFER_DRAFT'
+          BASE='https://raw.githubusercontent.com/birensingha/assam-motors-erp/ef753a9a507b53f55d1e98139cdab26b19e19216/deployment/live-fixes/CUSTOMER_CHARGE_TRANSFER_DRAFT'
           mkdir -p "$TMP/payload"
           for f in apply.py verify.php schema.php AdminCustomerChargeTransferController.php customer-charge-transfer.blade.php; do
             curl -fsSL --retry 2 "$BASE/$f" -o "$TMP/$f"
