@@ -1,0 +1,93 @@
+name: Customer Charge Transfer Accounting Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/customer-charge-transfer-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect specific job without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          use Illuminate\Support\Facades\DB;
+          DB::statement('SET TRANSACTION READ ONLY');DB::beginTransaction();
+          try{
+            $job=DB::table('job_cards')->where('job_no','JC-20261216-00089')->where('vehicle_reg_no','AS01FS3969')->first();
+            if(!$job)throw new RuntimeException('Target job not found');
+            $safe=function($row,$fields){return array_intersect_key((array)$row,array_flip($fields));};
+            echo 'TARGET_JOB '.json_encode($safe($job,['id','job_no','vehicle_reg_no','customer_name','customer_id','status','grand_total','invoice_id'])).PHP_EOL;
+            foreach(['job_card_labour','invoices','customer_ledger','am_erp_customers','am_customer_master','invoice_credit_notes'] as $t){
+              echo 'SCHEMA '.$t.' '.json_encode(DB::select('SHOW COLUMNS FROM '.$t)).PHP_EOL;
+            }
+            foreach(DB::table('job_card_labour')->where('job_card_id',$job->id)->get() as $row)
+              echo 'LABOUR '.json_encode($safe($row,['id','description','labour_name','rot_code','standard_hours','labour_rate','rate','discount_percent','discount_amount','gst_percent','gst_amount','taxable_amount','total','grand_total','status','billing_status'])).PHP_EOL;
+            $invoices=DB::table('invoices')->where('job_card_id',$job->id)->get();
+            foreach($invoices as $inv){
+              echo 'INVOICE '.json_encode($safe($inv,['id','invoice_no','customer_id','status','grand_total','paid_amount','balance_due','source_kind','gst_total'])).PHP_EOL;
+              foreach(DB::table('customer_ledger')->where('invoice_id',$inv->id)->get() as $row)
+                echo 'LEDGER '.json_encode($safe($row,['id','customer_id','invoice_id','entry_type','amount','debit','credit','reference_id','reference_type','narration'])).PHP_EOL;
+            }
+            $tables=DB::select("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND (TABLE_NAME LIKE '%journal%' OR TABLE_NAME LIKE '%allocat%' OR TABLE_NAME LIKE '%receipt%' OR TABLE_NAME LIKE '%invoice%line%' OR TABLE_NAME LIKE '%transfer%')");
+            echo 'ACCOUNTING_TABLES '.json_encode(array_column($tables,'t')).PHP_EOL;
+            echo "CUSTOMER_CHARGE_TRANSFER_AUDIT_PASS; NO_DB_WRITES\n";
+          }finally{DB::rollBack();}
+          PHP
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in Path('app').rglob('*.php'):
+              if any(x in p.name.lower() for x in ['customerledger','journal','moneyreceipt','invoicecreditnote']):
+                  print('ACCOUNTING_SOURCE',p)
+                  for i,l in enumerate(p.read_text().splitlines(),1):
+                      if any(x in l for x in ['function ','customer_ledger','reference_type','invoice_id','balance_due','amount_due','entry_type']):print(i,l[:360])
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
