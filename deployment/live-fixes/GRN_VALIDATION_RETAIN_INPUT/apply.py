@@ -73,13 +73,14 @@ r,n=re.subn(r"var first=tbody\.querySelector\('\.line'\);\s*if\(!first\)\{locati
 if n!=1:raise RuntimeError('STOP row clone source mismatch')
 r=once(r,"window.am260CheckRows=function(){if(!tbody.children.length)location.reload();};","window.am260CheckRows=function(){if(!tbody.children.length)am260AddGrnRow();};")
 # If a typed part is unmatched, do not silently drop the row on submission.
-r=once(r,"Array.from(tbody.querySelectorAll('.part-search')).forEach(sync);\n      var selected=",r"""Array.from(tbody.querySelectorAll('.part-search')).forEach(sync);
+r,n=re.subn(r"Array\.from\(tbody\.querySelectorAll\('\.part-search'\)\)\.forEach\(sync\);\s*var selected=",r"""Array.from(tbody.querySelectorAll('.part-search')).forEach(sync);
       var invalid=Array.from(tbody.querySelectorAll('.line')).find(function(row){
         var label=row.querySelector('.part-search'), id=row.querySelector('.part-id'),qty=row.querySelector('.qty');
         return !Number(id.value)&&(label.value.trim()!==''||Number(qty.value)>0);
       });
       if(invalid){e.preventDefault();invalid.querySelector('.part-search').focus();alert('Select a valid Part for this row. Your entries have been retained.');return;}
-      var selected=""")
+      var selected=""",r,count=1)
+if n!=1:raise RuntimeError("STOP submit handler mismatch")
 r=once(r,"@if($errors->any())<div class=\"errors\"><strong>Please correct:</strong>","@if($errors->any())<div class=\"errors\"><strong>Please correct:</strong><p>Your submitted GRN entries are retained below. Correct the indicated problem and save again.</p>")
 # Numeric invalid values are preserved if HTML number inputs accept them; validation rules unchanged.
 new={R:r,C:c}
