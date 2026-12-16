@@ -5,8 +5,13 @@
 @if(!empty($snapshotIssues))
 <div style="max-width:1240px;margin:auto">
  <div class="page-head"><div><h1>{{ $inv->invoice_no }}</h1><p>Direct OSL Sale · Accounting recovery required</p></div><div class="actions"><a class="btn" href="{{ route('erp.sales-register.index') }}">Back to Sales Register</a></div></div>
+ @php $internalRecovery=$ledger->first(fn($entry)=>$entry->reference_type==='OSL_RECOVERY' && $entry->entry_type==='CREDIT'); @endphp
+ @if($internalRecovery && strtolower((string)$inv->status)==='reversed')
+ <div class="alert success"><strong>Internal accounting reversal posted.</strong> Reference {{ $internalRecovery->reference_no }} · Credit ₹{{ number_format((float)$internalRecovery->credit,2) }}. Original debit retained. Not a GST Credit Note; tax review remains pending.</div>
+ @else
  <div class="alert danger"><strong>Original invoice snapshot incomplete.</strong> This invoice is visible for review only. Edit, print, payment and reversal controls are unavailable on this screen until original records are restored and reconciled.
  <ul>@foreach($snapshotIssues as $issue)<li>{{ $issue }}</li>@endforeach</ul></div>
+ @endif
  <div class="card section-gap">
  <h2 class="section-title">Original invoice header</h2>
  <p>Customer: {{ $inv->customer_name }} · Date: {{ $inv->invoice_date }} · Status: {{ strtoupper((string)$inv->status) }}</p>
@@ -18,7 +23,11 @@
  @forelse($ledger as $entry)<tr><td>{{ $entry->reference_no }}</td><td>{{ $entry->entry_type }}</td><td>₹{{ number_format((float)$entry->debit,2) }}</td><td>₹{{ number_format((float)$entry->credit,2) }}</td></tr>
  @empty<tr><td colspan="4">No linked ledger rows found.</td></tr>@endforelse
  </tbody></table></div>
+ @if($internalRecovery && strtolower((string)$inv->status)==='reversed')
+ <p>Do not post another reversal. Original service details are unavailable; finance must review the original GST reporting separately.</p>
+ @else
  <p>Finance recovery: restore the original vehicle and service snapshots from verified records or backup, then use the normal Credit Note workflow. Never recreate tax details from the total alone.</p>
+ @endif
 </div>
 @else
 <div style="max-width:1240px;margin:auto">
