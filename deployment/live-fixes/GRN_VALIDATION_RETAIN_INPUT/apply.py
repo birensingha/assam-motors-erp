@@ -69,7 +69,8 @@ r=once(r,'var next=1;',r"""var form=document.getElementById('am260-grn-form');
     });
   }
   refreshNext();""")
-r=once(r,"var first=tbody.querySelector('.line');\n     if(!first){location.reload();return;}\n     var clone=first.cloneNode(true);","refreshNext();\n     var clone=template.cloneNode(true);")
+r,n=re.subn(r"var first=tbody\.querySelector\('\.line'\);\s*if\(!first\)\{location\.reload\(\);return;\}\s*var clone=first\.cloneNode\(true\);","refreshNext();\n     var clone=template.cloneNode(true);",r,count=1)
+if n!=1:raise RuntimeError('STOP row clone source mismatch')
 r=once(r,"window.am260CheckRows=function(){if(!tbody.children.length)location.reload();};","window.am260CheckRows=function(){if(!tbody.children.length)am260AddGrnRow();};")
 # If a typed part is unmatched, do not silently drop the row on submission.
 r=once(r,"Array.from(tbody.querySelectorAll('.part-search')).forEach(sync);\n      var selected=",r"""Array.from(tbody.querySelectorAll('.part-search')).forEach(sync);
