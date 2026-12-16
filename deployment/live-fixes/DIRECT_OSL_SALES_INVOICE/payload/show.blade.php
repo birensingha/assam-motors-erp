@@ -2,6 +2,25 @@
 @section('title',$inv->invoice_no.' · Direct OSL Invoice')
 @section('content')
 {{-- DIRECT_OSL_INVOICE_SHOW --}}
+@if(!empty($snapshotIssues))
+<div style="max-width:1240px;margin:auto">
+ <div class="page-head"><div><h1>{{ $inv->invoice_no }}</h1><p>Direct OSL Sale · Accounting recovery required</p></div><div class="actions"><a class="btn" href="{{ route('erp.sales-register.index') }}">Back to Sales Register</a></div></div>
+ <div class="alert danger"><strong>Original invoice snapshot incomplete.</strong> This invoice is visible for review only. Edit, print, payment and reversal are blocked until original records are restored and reconciled.
+ <ul>@foreach($snapshotIssues as $issue)<li>{{ $issue }}</li>@endforeach</ul></div>
+ <div class="card section-gap">
+ <h2 class="section-title">Original invoice header</h2>
+ <p>Customer: {{ $inv->customer_name }} · Date: {{ $inv->invoice_date }} · Status: {{ strtoupper((string)$inv->status) }}</p>
+ <p>Grand total: ₹{{ number_format((float)$inv->grand_total,2) }} · Paid: ₹{{ number_format((float)$inv->paid_amount,2) }} · Due: ₹{{ number_format((float)$inv->balance_due,2) }}</p>
+ @if($creditNote)<p>Existing Credit Note: {{ $creditNote->credit_note_no }}. Do not issue another reversal.</p>@endif
+ </div>
+ <div class="card section-gap"><h2 class="section-title">Linked customer ledger (read only)</h2>
+ <table class="data-table"><thead><tr><th>Reference</th><th>Entry</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
+ @forelse($ledger as $entry)<tr><td>{{ $entry->reference_no }}</td><td>{{ $entry->entry_type }}</td><td>₹{{ number_format((float)$entry->debit,2) }}</td><td>₹{{ number_format((float)$entry->credit,2) }}</td></tr>
+ @empty<tr><td colspan="4">No linked ledger rows found.</td></tr>@endforelse
+ </tbody></table></div>
+ <p>Finance recovery: restore the original vehicle and service snapshots from verified records or backup, then use the normal Credit Note workflow. Never recreate tax details from the total alone.</p>
+</div>
+@else
 <div style="max-width:1240px;margin:auto">
  <div class="page-head">
   <div><div class="breadcrumbs"><a href="{{ route('erp.sales-register.index') }}">Sales Register</a> / Invoice</div>
@@ -75,4 +94,5 @@
    </tbody></table></div>
  </div>
 </div>
+@endif
 @endsection
