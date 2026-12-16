@@ -12,9 +12,12 @@ if len(hits)!=1:raise RuntimeError('STOP narration anchor mismatch')
 block=hits[0].group()
 if old.count('name="notes"')!=1 or "{{ old('notes') }}" not in block:raise RuntimeError('STOP existing notes binding mismatch')
 new=old[:hits[0].start()]+old[hits[0].end():]
-anchor='      </table></div>'
-if new.count(anchor)!=1:raise RuntimeError('STOP inventory table anchor mismatch')
-new=new.replace(anchor,anchor+'\n      <div style="margin:12px 0">\n        '+block.replace('style="grid-column:1 / -1"','style="display:block"')+'\n      </div>',1)
+if new.count('id="am260-grn-rows"')!=1:raise RuntimeError('STOP inventory tbody mismatch')
+start=new.index('id="am260-grn-rows"')
+match=re.search(r'</table>\s*</div>',new[start:])
+if not match:raise RuntimeError('STOP inventory close missing')
+end=start+match.end()
+new=new[:end]+'\n      <div style="margin:12px 0">\n        '+block.replace('style="grid-column:1 / -1"','style="display:block"')+'\n      </div>'+new[end:]
 if not new.index('id="am260-grn-rows"')<new.index('name="notes"')<new.index('name="opening_acknowledged"')<new.index('type="submit"'):raise RuntimeError('STOP narration position')
 def run(args):return subprocess.check_output(args,cwd=root,text=True,timeout=120)
 with tempfile.TemporaryDirectory() as t:
