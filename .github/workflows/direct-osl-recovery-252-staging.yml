@@ -1,0 +1,75 @@
+name: Direct OSL Invoice Recovery 252 - STAGING
+on:
+  push:
+    branches: [fix/direct-osl-incomplete-invoice-recovery]
+    paths: ['.github/workflows/direct-osl-recovery-252-staging.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: direct-osl-recovery-staging
+  cancel-in-progress: false
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Configure existing staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Audit and deploy source-only recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -p "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=15 -p "$PORT")
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          NEW='https://raw.githubusercontent.com/birensingha/assam-motors-erp/e35844501b16ddf2358f025e1156bc7d83e41d96/deployment/live-fixes/DIRECT_OSL_SALES_INVOICE'
+          OLD='https://raw.githubusercontent.com/birensingha/assam-motors-erp/d6beb4b1c1e8a7a867805cf87e438304908bb6c0/deployment/live-fixes/DIRECT_OSL_SALES_INVOICE/payload'
+          mkdir -p "$TMP/payload" "$TMP/baseline"
+          for f in audit_invoice_recovery.php deploy_recovery_staging.py; do
+            curl -fsSL --retry 2 "$NEW/$f" -o "$TMP/$f"
+          done
+          for f in DirectOslInvoiceController.php show.blade.php; do
+            curl -fsSL --retry 2 "$NEW/payload/$f" -o "$TMP/payload/$f"
+            curl -fsSL --retry 2 "$OLD/$f" -o "$TMP/baseline/$f"
+          done
+          python3 -m py_compile "$TMP/deploy_recovery_staging.py"
+          php -l "$TMP/audit_invoice_recovery.php"
+          php "$TMP/audit_invoice_recovery.php" "$ROOT" 54 INV-2026-00054
+          python3 "$TMP/deploy_recovery_staging.py" "$ROOT" "$TMP/baseline" --apply
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
