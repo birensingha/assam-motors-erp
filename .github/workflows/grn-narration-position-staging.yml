@@ -56,7 +56,7 @@ jobs:
           test -f artisan
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          BASE='https://raw.githubusercontent.com/birensingha/assam-motors-erp/3551c80df029d52bae3068b365903057488ec0cb/deployment/live-fixes/GRN_NARRATION_POSITION'
+          BASE='https://raw.githubusercontent.com/birensingha/assam-motors-erp/b70fbed11e8fb9c9b0f81936a6047026e4938805/deployment/live-fixes/GRN_NARRATION_POSITION'
           mkdir -p "$TMP/payload"
           for f in apply.py verify.php; do
             curl -fsSL --retry 2 "$BASE/$f" -o "$TMP/$f"
