@@ -52,6 +52,7 @@
   <div class="form-grid header-grid">
    <div><span class="muted">Vehicle Registration</span><strong style="display:block">{{ $vehicle->vehicle_reg_no }}</strong><small>{{ trim(($vehicle->vehicle_make??'').' '.($vehicle->vehicle_model??'').' '.($vehicle->vehicle_variant??'')) }} · KM {{ $vehicle->odometer_km ?? '—' }}</small></div>
    <div><span class="muted">Customer</span><strong style="display:block">{{ $inv->customer_name }}</strong><small>{{ $inv->customer_phone ?: '—' }}</small></div>
+   <div><span class="muted">Invoice No.</span><strong style="display:block">{{ $inv->invoice_no }}</strong></div>
    <div><span class="muted">Invoice Date</span><strong style="display:block">{{ date('d-m-Y',strtotime($inv->invoice_date)) }}</strong></div>
    <div><span class="muted">Grand Total</span><strong style="display:block">₹{{ number_format((float)$inv->grand_total,2) }}</strong></div>
    <div><span class="muted">Paid / Due</span><strong style="display:block">₹{{ number_format((float)$inv->paid_amount,2) }} / ₹{{ number_format((float)$inv->balance_due,2) }}</strong></div>
