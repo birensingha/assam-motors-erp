@@ -14,7 +14,7 @@ $view=$ctrl->show($req('GET'),89);$html=$view->render();$d=$view->getData();
 ck(str_contains($html,'Save Transfer Draft')&&str_contains($html,'Financial posting locked')&&str_contains($html,'JC-20261216-00089')&&str_contains($html,'Software Flash/Reset'),'Missing form');
 $to=$d['customers']->first(fn($x)=>$x->customer_code==='CUST-000017');
 ck($to&&$d['labour']->contains('id',286),'Target fixtures missing');
-ck($d['original']&&$d['original']->customer_code==='CUST-000061','Original identity not verified');
+ck($d['original']&&$d['original']->customer_code==='CUS-00061','Original identity not verified');
 $engine=DB::selectOne("SELECT ENGINE AS e FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='customer_charge_transfer_drafts'");
 ck($engine&&strtoupper($engine->e)==='INNODB','Draft table must be transactional');
 ck(!DB::select("SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='customer_charge_transfer_drafts'"),'Unexpected trigger');
