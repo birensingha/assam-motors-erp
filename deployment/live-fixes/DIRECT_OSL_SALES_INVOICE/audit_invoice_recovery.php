@@ -4,7 +4,7 @@ declare(strict_types=1);
 $root=realpath($argv[1]??'');
 $id=filter_var($argv[2]??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
 $number=$argv[3]??'';
-if(!$root || basename($root)!=='assam-erp-staging' || !is_file($root.'/artisan') || !$id || !preg_match('/^INV-[0-9]{4}-[0-9]+$/D',$number))exit("STOP invalid staging root or invoice identity\n");
+if(!$root || basename($root)!=='assam-erp-staging' || !is_file($root.'/artisan') || !$id || !preg_match('/^INV-[0-9]{4}-[0-9]+$/D',$number)){fwrite(STDERR,"STOP invalid staging root or invoice identity\n");exit(1);}
 chdir($root);
 require 'vendor/autoload.php';
 $app=require 'bootstrap/app.php';
