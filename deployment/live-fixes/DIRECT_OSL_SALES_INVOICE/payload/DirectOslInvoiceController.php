@@ -145,7 +145,7 @@ final class DirectOslInvoiceController extends Controller
     }
 
     // Read only; invoice display uses the immutable sale-time service and vehicle data.
-    private function invoiceData(int $invoice): array
+    private function invoiceData(int $invoice, bool $allowIncomplete = false): array
     {
         abort_unless(Schema::hasTable('direct_osl_invoice_details') && Schema::hasTable('direct_osl_invoice_lines'),503);
         $source=DB::table('direct_invoice_requests')->where('invoice_id',$invoice)->where('source_kind','DIRECT_OSL')->first();
@@ -153,16 +153,21 @@ final class DirectOslInvoiceController extends Controller
         $inv=DB::table('invoices')->where('id',$invoice)->whereNull('job_card_id')->first();
         $vehicle=DB::table('direct_osl_invoice_details')->where('invoice_id',$invoice)->first();
         $lines=DB::table('direct_osl_invoice_lines')->where('invoice_id',$invoice)->orderBy('id')->get();
-        abort_unless($inv && $vehicle && $lines->isNotEmpty(),409,'Original OSL invoice snapshot is incomplete.');
+        abort_unless($inv,404);
+        $snapshotIssues=[];
+        if(!$vehicle)$snapshotIssues[]='Original vehicle/billing snapshot missing.';
+        if($lines->isEmpty())$snapshotIssues[]='Original OSL service lines missing.';
+        // Admin may inspect existing accounting records, never print or post on incomplete snapshots.
+        abort_unless($allowIncomplete || !$snapshotIssues,409,'Original OSL invoice snapshot is incomplete.');
         $ledger=DB::table('customer_ledger')->where('invoice_id',$invoice)->orderBy('id')->get();
         $creditNote=DB::table('invoice_credit_notes')->where('invoice_id',$invoice)->where('status','posted')->first();
-        return compact('inv','vehicle','lines','ledger','source','creditNote');
+        return compact('inv','vehicle','lines','ledger','source','creditNote','snapshotIssues');
     }
 
     public function show(Request $request,int $invoice): View
     {
         $this->admin($request);
-        return view('direct-osl-sales.show',$this->invoiceData($invoice));
+        return view('direct-osl-sales.show',$this->invoiceData($invoice,true));
     }
 
     public function print(Request $request,int $invoice): View
