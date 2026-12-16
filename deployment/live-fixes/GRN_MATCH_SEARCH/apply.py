@@ -52,7 +52,7 @@ v=once(v,'<div style="display:flex;align-items:end"><button class="btn" type="su
           <input type="search" name="q" maxlength="100" value="{{ $grnSearch }}" placeholder="Part name, AS01FQ6349, JC No., GRN or Challan">
         </label>
         <div style="display:flex;align-items:end;gap:6px"><button class="btn primary" type="submit">Search / Show Pending</button><a class="btn" href="{{ route('erp.procurement.bill.create') }}">Clear</a></div>""")
-anchor='   @if($selectedVendor)'
+anchor='@if($selectedVendor)'
 lookup=r"""   @if($grnSearch!=='' && !$selectedVendor)
    <section class="panel">
      <h3 style="margin:0 0 9px">GRN Search Results — {{ $grnSearch }}</h3>
@@ -85,7 +85,7 @@ v=once(v,'<h3 style="margin:0 0 9px;color:#184966">Pending GRN Items — Select 
 v=once(v,'<tr data-bill-row>',r"""<tr data-bill-row data-grn-search="{{ implode(' ',[$l->part_name,$l->part_code,$l->item_description??'',$l->vehicle_reg_no??'',$l->job_no??'',$l->grn_no,$l->challan_no,$l->po_no??'']) }}">""")
 v=once(v,'[selected]" value="1" checked','[selected]" value="1" @checked(old(\'lines.\'.$l->id.\'.selected\')===\'1\')')
 v=once(v,'{{ $l->part_code }}</small></td>','{{ $l->part_code }}</small>@if($l->item_description)<div class="muted">{{ $l->item_description }}</div>@endif</td>')
-v=once(v,'   function calculate(){',r"""   var filter=document.getElementById('am-grn-match-filter');
+v=once(v,'function calculate(){',r"""   var filter=document.getElementById('am-grn-match-filter');
    var count=document.getElementById('am-grn-match-count');
    var rows=Array.from(form.querySelectorAll('[data-bill-row]'));
    function normalize(s){return String(s||'').toLowerCase().trim();}
