@@ -5,7 +5,7 @@
 @if(!empty($snapshotIssues))
 <div style="max-width:1240px;margin:auto">
  <div class="page-head"><div><h1>{{ $inv->invoice_no }}</h1><p>Direct OSL Sale · Accounting recovery required</p></div><div class="actions"><a class="btn" href="{{ route('erp.sales-register.index') }}">Back to Sales Register</a></div></div>
- <div class="alert danger"><strong>Original invoice snapshot incomplete.</strong> This invoice is visible for review only. Edit, print, payment and reversal are blocked until original records are restored and reconciled.
+ <div class="alert danger"><strong>Original invoice snapshot incomplete.</strong> This invoice is visible for review only. Edit, print, payment and reversal controls are unavailable on this screen until original records are restored and reconciled.
  <ul>@foreach($snapshotIssues as $issue)<li>{{ $issue }}</li>@endforeach</ul></div>
  <div class="card section-gap">
  <h2 class="section-title">Original invoice header</h2>
