@@ -47,9 +47,6 @@ $handle=$q('handle')->simplePaginate(50,['*'],'page',1);
 checkRows($handle,renderPage($handle,'handle'));
 $assigned=$handle->filter(fn($r)=>trim((string)$r->vehicle_make)!==''&&trim((string)$r->vehicle_model)!=='')->count();
 echo 'HANDLE_PAGE_ROWS='.$handle->count().' HANDLE_MAKE_MODEL_ASSIGNED='.$assigned.PHP_EOL;
-foreach($handle as $r){
-    echo 'HANDLE_PART '.json_encode(['code'=>$r->part_code,'make'=>$r->vehicle_make,'model'=>$r->vehicle_model],JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE).PHP_EOL;
-}
 $sample=DB::table('parts_master')->whereRaw("TRIM(COALESCE(vehicle_make,'')) <> ''")->whereRaw("TRIM(COALESCE(vehicle_model,'')) <> ''")->first();
 if($sample){
     $page=new Paginator([$sample],50,1);
