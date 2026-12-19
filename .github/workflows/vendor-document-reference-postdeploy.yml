@@ -74,18 +74,18 @@ jobs:
           confirmCheck($found,'ORIGINAL_REFERENCE_1000_AVAILABLE');
           $user=ErpAuthUser::query()->where('active',1)->get()->first(fn($u)=>$u->isAdmin());
           confirmCheck($user!==null,'ADMIN_RENDER_FIXTURE');
-          foreach([
+          try { foreach([
             ['purchase','/erp/purchases/create',AdminPurchasePageController::class,'create',PurchaseService::class],
             ['expense','/erp/expenses/create',AdminExpensePaymentPageController::class,'createExpense',ExpensePaymentService::class],
           ] as [$kind,$path,$controller,$action,$service]){
             $request=\Illuminate\Http\Request::create($path,'GET');
-            $request->setUserResolver(fn()=>$user);
             $request->setLaravelSession($app['session']->driver());
             $app->instance('request',$request);
+            $request->setUserResolver(fn()=>$user);
             $view=app($controller)->{$action}($request,app($service));
             $html=$view->render();
             confirmCheck(str_contains($html,'Bill-wise Adjustment') && str_contains($html,'am-match-source') && str_contains($html,'OA-PAY-20261218-000125'),strtoupper($kind).'_REFERENCE_FORM_RENDER');
-          }
+          }} catch(\Throwable $e) { echo 'FORM_RENDER_TEST_FAILED '.get_class($e).': '.$e->getMessage().PHP_EOL; exit(1); }
           PHP
           REMOTE
       - name: Cleanup
