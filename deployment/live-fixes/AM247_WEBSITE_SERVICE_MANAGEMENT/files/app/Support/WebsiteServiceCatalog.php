@@ -48,6 +48,9 @@ final class WebsiteServiceCatalog
             'sort_order' => 0,
             'revision' => $pdi['revision'],
             'source' => 'existing_pdi_pricing',
+            'price_mode' => 'fixed',
+            'booking_enabled' => true,
+            'image_url' => null,
         ];
     }
 
@@ -72,9 +75,13 @@ final class WebsiteServiceCatalog
                 'category' => (string) $row->category,
                 'description' => (string) ($row->description ?? ''),
                 'regular_paise' => $regular,
+                'price_mode' => $row->price_mode === 'quote' ? 'quote' : 'fixed',
+                'booking_enabled' => (bool) $row->booking_enabled,
+                'image_url' => ($row->image_path && preg_match('#^/uploads/website-services/[a-f0-9]{32}\.(?:jpg|png|webp)$#D', $row->image_path))
+                    ? $row->image_path : null,
                 'discount_bps' => $bps,
-                'effective_discount_bps' => $offer ? $bps : 0,
-                'payable_paise' => self::payable($regular, $bps, $offer),
+                'effective_discount_bps' => ($row->price_mode === 'fixed' && $offer) ? $bps : 0,
+                'payable_paise' => ($row->price_mode === 'quote') ? 0 : self::payable($regular, $bps, $offer),
                 'offer_enabled' => $offer,
                 'is_visible' => true,
                 'sort_order' => (int) $row->sort_order,
