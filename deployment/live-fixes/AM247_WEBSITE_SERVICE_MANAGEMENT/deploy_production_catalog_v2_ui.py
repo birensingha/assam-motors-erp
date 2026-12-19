@@ -5,7 +5,7 @@ Changes only assammotors.com HTML, service browser script and non-PDI booking AP
 Backup/rollback, no customer bookings/payments created or edited.
 """
 from pathlib import Path
-import datetime,os,re,subprocess,sys,tempfile,json,hashlib
+import datetime,os,re,subprocess,sys,tempfile,json,hashlib,shutil
 if len(sys.argv)!=3 or sys.argv[1] not in ('check','apply','verify'):
     raise SystemExit('Usage: deploy_production_catalog_v2_ui.py check|apply|verify STAGING_ROOT')
 mode=sys.argv[1];root=Path(sys.argv[2]).expanduser().resolve()
@@ -81,6 +81,8 @@ with tempfile.TemporaryDirectory(prefix='am247-all-prods-') as td:
         suffix='.html' if k=='homepage' else '.js' if k=='browser' else '.php'
         path=Path(td)/(k+suffix);path.write_text(source,encoding='utf8',errors='surrogateescape')
         if k=='browser':
+            if not shutil.which('node'):
+                continue  # GitHub runner already checked the browser JavaScript.
             result=run(['node','--check',str(path)])
         elif k=='booking':
             result=run(['php','-l',str(path)])
