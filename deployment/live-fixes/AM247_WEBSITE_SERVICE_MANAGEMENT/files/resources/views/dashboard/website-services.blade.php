@@ -21,7 +21,7 @@
 </style>
 <div class="am247-wrap">
   <div class="am247-head">
-    <div><h1>Website Service Management</h1><p>Configuration → Manage every website service and its published prices.</p></div>
+    <div><h1>Website Service Management</h1><p>Configuration → Manage website services, category, images, pricing or quotation, offers, order and online booking.</p></div>
     <a class="btn" href="{{ route('erp.configuration') }}">Back to Configuration</a>
   </div>
 
@@ -47,17 +47,20 @@
 
   <details class="am247-card">
     <summary class="am247-summary"><strong>+ Add Website Service</strong><span class="am247-help">Creates draft; publication is a separate step</span></summary>
-    <form method="post" action="{{ route('erp.website-services.store') }}">
+    <form method="post" enctype="multipart/form-data" action="{{ route('erp.website-services.store') }}">
       @csrf
       <div class="am247-grid">
         <label>Website service key <input required name="service_key" value="{{ old('service_key') }}" placeholder="e.g. car-wash" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
         <label>Service name <input required maxlength="180" name="name" value="{{ old('name') }}" placeholder="Car Wash"></label>
         <label>Category <input required maxlength="100" name="category" value="{{ old('category','General') }}"></label>
-        <label>Regular Price (₹) <input required type="number" min="1" max="1000000" step=".01" name="regular_price" value="{{ old('regular_price') }}"></label>
+        <label>Pricing Method <select name="price_mode" required><option value="quote">Quotation / After Inspection</option><option value="fixed">Fixed Website Price</option></select></label>
+        <label>Regular Price (₹) — fixed service only <input type="number" min="0" max="1000000" step=".01" name="regular_price" value="{{ old('regular_price','0') }}"></label>
         <label>Discount (%) <input required type="number" min="0" max="99.99" step=".01" name="discount_pct" value="{{ old('discount_pct','0') }}"></label>
         <label>Service order <input required type="number" min="0" max="9999" name="sort_order" value="{{ old('sort_order','100') }}"></label>
         <label>Offer <select name="offer_enabled"><option value="0">Disabled</option><option value="1">Enabled</option></select></label>
         <label>Website visibility <select name="is_visible"><option value="1">Visible after publish</option><option value="0">Hidden</option></select></label>
+        <label>Allow Website Booking <select name="booking_enabled"><option value="1">Yes</option><option value="0">No — Show only</option></select></label>
+        <label>Service Image (JPG/PNG/WEBP, max 2MB) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
         <label class="wide">Description <textarea name="description" rows="2" maxlength="4000">{{ old('description') }}</textarea></label>
       </div>
       <button class="btn btn-primary" type="submit">Save New Service Draft</button>
@@ -66,14 +69,15 @@
 
   <div class="am247-head" style="margin-top:22px">
     <h2 style="margin:0;font-size:18px">Service Catalog ({{ $services->count() }})</h2>
-    <span class="am247-help">Published means available through ERP public API; live website binding must be verified.</span>
+    <span class="am247-help">Published services are synchronized to assammotors.com. Price-on-inspection services create enquiries without inventing fixed prices.</span>
   </div>
 
   @forelse($services as $service)
     @php
       $base = (int)$service->regular_paise;
       $bps = (int)$service->discount_bps;
-      $net = \App\Support\WebsiteServiceCatalog::payable($base, $bps, (bool)$service->offer_enabled);
+      $quoteMode = $service->price_mode === 'quote';
+      $net = $quoteMode ? null : \App\Support\WebsiteServiceCatalog::payable($base, $bps, (bool)$service->offer_enabled);
     @endphp
     <details class="am247-card">
       <summary class="am247-summary">
@@ -82,23 +86,30 @@
           <div class="am247-help">{{ $service->service_key }} · {{ $service->category }} · Revision {{ $service->revision }}</div>
         </div>
         <div class="am247-actions">
-          <span class="am247-price">₹{{ number_format($net/100, 2) }}</span>
+          <span class="am247-price">{{ $quoteMode ? 'Price on Inspection' : '₹'.number_format($net/100,2) }}</span>
           <span class="am247-state am247-status">{{ $service->is_archived ? 'ARCHIVED' : ($service->is_published ? 'API PUBLISHED' : 'DRAFT') }}</span>
           @unless($service->is_visible)<span class="am247-state">HIDDEN</span>@endunless
         </div>
       </summary>
       @unless($service->is_archived)
-      <form method="post" action="{{ route('erp.website-services.update', $service->service_key) }}">
+      <form method="post" enctype="multipart/form-data" action="{{ route('erp.website-services.update', $service->service_key) }}">
         @csrf @method('PUT')
         <input type="hidden" name="revision" value="{{ $service->revision }}">
         <div class="am247-grid">
           <label>Service name <input required maxlength="180" name="name" value="{{ $service->name }}"></label>
           <label>Category <input required maxlength="100" name="category" value="{{ $service->category }}"></label>
-          <label>Regular Price (₹) <input required type="number" min="1" max="1000000" step=".01" name="regular_price" value="{{ number_format($base/100,2,'.','') }}"></label>
+          <label>Pricing Method <select name="price_mode" required><option value="quote" @selected($quoteMode)>Quotation / After Inspection</option><option value="fixed" @selected(!$quoteMode)>Fixed Website Price</option></select></label>
+          <label>Regular Price (₹) — fixed service only <input type="number" min="0" max="1000000" step=".01" name="regular_price" value="{{ number_format($base/100,2,'.','') }}"></label>
           <label>Discount (%) <input required type="number" min="0" max="99.99" step=".01" name="discount_pct" value="{{ number_format($bps/100,2,'.','') }}"></label>
           <label>Service order <input required type="number" min="0" max="9999" name="sort_order" value="{{ $service->sort_order }}"></label>
           <label>Offer <select name="offer_enabled"><option value="0" @selected(!$service->offer_enabled)>Disabled</option><option value="1" @selected($service->offer_enabled)>Enabled</option></select></label>
           <label>Website visibility <select name="is_visible"><option value="1" @selected($service->is_visible)>Visible</option><option value="0" @selected(!$service->is_visible)>Hidden</option></select></label>
+          <label>Allow Website Booking <select name="booking_enabled"><option value="1" @selected($service->booking_enabled)>Yes</option><option value="0" @selected(!$service->booking_enabled)>No — Show only</option></select></label>
+          <label>Service Image (JPG/PNG/WEBP, max 2MB) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
+          @if($service->image_path)
+            <div><img src="{{ $service->image_path }}" alt="Service image for {{ $service->name }}" style="width:130px;height:75px;object-fit:cover;border-radius:7px;border:1px solid #ddd">
+            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="remove_image" value="1"> Remove Image</label></div>
+          @endif
           <label class="wide">Description <textarea name="description" rows="2" maxlength="4000">{{ $service->description }}</textarea></label>
         </div>
         <div class="am247-actions"><button class="btn btn-primary" type="submit">Save Changes</button></div>
@@ -122,7 +133,7 @@
       @endunless
     </details>
   @empty
-    <div class="am247-card">No additional website services have been imported yet. Add services above or import them after matching existing website service keys.</div>
+    <div class="am247-card">No website service records found. The existing website service list can be imported into this master.</div>
   @endforelse
 </div>
 @endsection
