@@ -1,0 +1,178 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\ErpAuthUser;
+use App\Support\WebsiteServiceCatalog;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+final class AdminWebsiteServiceController extends Controller
+{
+    private function adminId(Request $request): int
+    {
+        $user = $request->user();
+        abort_unless($user instanceof ErpAuthUser && $user->active
+            && $user->isAdmin() && in_array(strtolower(trim((string) $user->role)), ['owner', 'admin'], true), 403);
+        return (int) $user->getAuthIdentifier();
+    }
+
+    public function index(Request $request): View
+    {
+        $this->adminId($request);
+        $services = DB::table('website_services')->orderBy('sort_order')->orderBy('id')->get();
+        return view('dashboard.website-services', [
+            'services' => $services,
+            'pdi' => WebsiteServiceCatalog::pdi(),
+        ]);
+    }
+
+    private function input(Request $request, bool $create): array
+    {
+        $rules = [
+            'name' => ['required', 'string', 'max:180'],
+            'category' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:4000'],
+            'regular_price' => ['required', 'regex:/^\d{1,7}(?:\.\d{1,2})?$/D', 'numeric', 'min:1', 'max:1000000'],
+            'discount_pct' => ['required', 'regex:/^\d{1,2}(?:\.\d{1,2})?$/D', 'numeric', 'min:0', 'max:99.99'],
+            'offer_enabled' => ['required', 'boolean'],
+            'is_visible' => ['required', 'boolean'],
+            'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
+        ];
+        if ($create) {
+            $rules['service_key'] = [
+                'required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',
+                'not_in:pdi', Rule::unique('website_services', 'service_key'),
+            ];
+        } else {
+            $rules['revision'] = ['required', 'integer', 'min:1'];
+        }
+        $data = $request->validate($rules);
+        return [
+            'name' => trim($data['name']),
+            'category' => trim($data['category']),
+            'description' => trim((string) ($data['description'] ?? '')),
+            'regular_paise' => WebsiteServiceCatalog::decimalToHundredths((string) $data['regular_price']),
+            'discount_bps' => WebsiteServiceCatalog::decimalToHundredths((string) $data['discount_pct'], 100),
+            'offer_enabled' => (bool) $data['offer_enabled'],
+            'is_visible' => (bool) $data['is_visible'],
+            'sort_order' => (int) $data['sort_order'],
+        ] + ($create ? ['service_key' => $data['service_key']] : ['revision' => (int) $data['revision']]);
+    }
+
+    private function audit(int $id, string $action, int $adminId, ?array $before, array $after): void
+    {
+        DB::table('website_service_change_audits')->insert([
+            'website_service_id' => $id,
+            'action' => $action,
+            'admin_id' => $adminId,
+            'before_json' => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
+            'after_json' => json_encode($after, JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $adminId = $this->adminId($request);
+        $fields = $this->input($request, true);
+        DB::transaction(function () use ($fields, $adminId): void {
+            $values = $fields + [
+                'revision' => 1, 'is_published' => false, 'is_archived' => false,
+                'updated_by' => $adminId, 'created_at' => now(), 'updated_at' => now(),
+            ];
+            $id = (int) DB::table('website_services')->insertGetId($values);
+            $this->audit($id, 'CREATE_DRAFT', $adminId, null, $values);
+        });
+        return back()->with('status', 'Website service draft created. Publish separately after review.');
+    }
+
+    public function update(Request $request, string $service): RedirectResponse
+    {
+        $adminId = $this->adminId($request);
+        abort_if($service === 'pdi', 409, 'Use the existing PDI pricing control.');
+        $fields = $this->input($request, false);
+        $expected = $fields['revision'];
+        unset($fields['revision']);
+        DB::transaction(function () use ($service, $adminId, $fields, $expected): void {
+            $row = DB::table('website_services')->where('service_key', $service)->lockForUpdate()->first();
+            abort_unless($row && !$row->is_archived, 404);
+            if ((int) $row->revision !== $expected) {
+                abort(409, 'Service was edited in another session. Reload before saving.');
+            }
+            $before = (array) $row;
+            $changes = $fields + [
+                'revision' => $expected + 1, 'updated_by' => $adminId, 'updated_at' => now(),
+            ];
+            DB::table('website_services')->where('id', $row->id)->update($changes);
+            $this->audit((int) $row->id, 'UPDATE', $adminId, $before, array_merge($before, $changes));
+        });
+        return back()->with('status', 'Service saved. If published, the public catalog now has the new rate.');
+    }
+
+    public function publish(Request $request, string $service): RedirectResponse
+    {
+        $adminId = $this->adminId($request);
+        abort_if($service === 'pdi', 409);
+        $input = $request->validate([
+            'revision' => ['required', 'integer', 'min:1'],
+            'publish' => ['required', 'boolean'],
+        ]);
+        DB::transaction(function () use ($service, $adminId, $input): void {
+            $row = DB::table('website_services')->where('service_key', $service)->lockForUpdate()->first();
+            abort_unless($row && !$row->is_archived, 404);
+            if ((int) $row->revision !== (int) $input['revision']) {
+                abort(409, 'Service changed. Reload before publishing.');
+            }
+            $next = [
+                'is_published' => (bool) $input['publish'],
+                'revision' => (int) $row->revision + 1,
+                'updated_by' => $adminId,
+                'updated_at' => now(),
+            ];
+            DB::table('website_services')->where('id', $row->id)->update($next);
+            $this->audit((int) $row->id, $next['is_published'] ? 'PUBLISH' : 'UNPUBLISH',
+                $adminId, (array) $row, array_merge((array) $row, $next));
+        });
+        return back()->with('status', 'Website service publishing status updated in ERP.');
+    }
+
+    public function archive(Request $request, string $service): RedirectResponse
+    {
+        $adminId = $this->adminId($request);
+        abort_if($service === 'pdi', 409);
+        $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+        DB::transaction(function () use ($service, $adminId, $input): void {
+            $row = DB::table('website_services')->where('service_key', $service)->lockForUpdate()->first();
+            abort_unless($row && !$row->is_archived, 404);
+            if ((int) $row->revision !== (int) $input['revision']) abort(409, 'Reload before archiving.');
+            $next = [
+                'is_archived' => true, 'is_published' => false,
+                'revision' => (int) $row->revision + 1, 'updated_by' => $adminId, 'updated_at' => now(),
+            ];
+            DB::table('website_services')->where('id', $row->id)->update($next);
+            $this->audit((int) $row->id, 'ARCHIVE', $adminId, (array) $row, array_merge((array) $row, $next));
+        });
+        return back()->with('status', 'Service archived. Historical records preserved.');
+    }
+
+    public function publicIndex(): JsonResponse
+    {
+        try {
+            return response()->json([
+                'version' => 1,
+                'services' => WebsiteServiceCatalog::publicServices(),
+            ])->header('Cache-Control', 'no-store, max-age=0');
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['error' => 'Website service prices temporarily unavailable'], 503)
+                ->header('Cache-Control', 'no-store, max-age=0');
+        }
+    }
+}
