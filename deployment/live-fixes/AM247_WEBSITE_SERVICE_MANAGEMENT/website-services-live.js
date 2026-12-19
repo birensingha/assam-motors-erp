@@ -92,7 +92,67 @@
     }
     ready = true;
     updatePreview();
+    renderPublicCards();
   }
+  function renderPublicCards() {
+    const row = document.querySelector('.service-pdi-row');
+    if (!row || !row.parentNode) return;
+    let holder = document.getElementById('am247-website-service-cards');
+    if (!holder) {
+      holder = document.createElement('section');
+      holder.id = 'am247-website-service-cards';
+      holder.setAttribute('aria-label', 'Assam Motors workshop services');
+      holder.style.cssText = 'margin:22px auto;max-width:1160px;padding:0 12px;';
+      row.insertAdjacentElement('afterend', holder);
+    }
+    const items = [...services.values()].sort((a,b) =>
+      (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name));
+    holder.replaceChildren();
+    if (!items.length) { holder.hidden = true; return; }
+    holder.hidden = false;
+    const title = document.createElement('h3');
+    title.textContent = 'Workshop Services & Prices';
+    title.style.cssText = 'margin:4px 0 14px;font-size:22px;color:#173653;';
+    holder.append(title);
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;';
+    items.forEach(item => {
+      const card = document.createElement('article');
+      card.style.cssText = 'background:#fff;border:1px solid #dbe3ed;border-radius:10px;padding:18px;box-shadow:0 4px 14px #102d4d0a;';
+      const category = document.createElement('small');
+      category.textContent = item.category || 'Workshop Service';
+      category.style.cssText = 'display:block;color:#687b8e;font-weight:600;margin-bottom:7px;';
+      const heading = document.createElement('h4');
+      heading.textContent = item.name;
+      heading.style.cssText = 'color:#173653;font-size:17px;margin:0 0 8px;';
+      const description = document.createElement('p');
+      description.textContent = item.description || '';
+      description.style.cssText = 'color:#516174;font-size:13px;min-height:24px;line-height:1.5;';
+      const cost = document.createElement('div');
+      cost.textContent = currency(item.payable_paise);
+      cost.style.cssText = 'color:#176342;font-size:24px;font-weight:750;margin:12px 0;';
+      if (item.effective_discount_bps > 0) {
+        const old = document.createElement('span');
+        old.textContent = ' ' + currency(item.regular_paise);
+        old.style.cssText = 'font-size:13px;text-decoration:line-through;color:#8793a1;margin-left:8px;';
+        cost.append(old);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Book Service →';
+      button.style.cssText = 'background:#143f74;color:white;border:0;border-radius:6px;padding:10px 14px;cursor:pointer;font-weight:650;';
+      button.addEventListener('click', () => {
+        const select = document.getElementById('bService');
+        if (select) select.value = item.name;
+        if (typeof openBookingModal === 'function') openBookingModal(item.name);
+        if (select) select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      card.append(category,heading,description,cost,button);
+      grid.append(card);
+    });
+    holder.append(grid);
+  }
+
   async function load() {
     const response = await fetch(endpoint, { cache: 'no-store', credentials: 'same-origin' });
     if (!response.ok) throw new Error('Website service prices unavailable');
