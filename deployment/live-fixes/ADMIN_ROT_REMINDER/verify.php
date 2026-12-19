@@ -28,14 +28,14 @@ $admin=\App\Models\ErpAuthUser::query()->where('active',1)->get()->first(fn($u)=
 ck($admin,'Missing authorized admin fixture');
 $c=app(C::class);
 $session=$app->make('session')->driver();$session->start();Auth::setUser($admin);$app->make('view')->share('errors',new \Illuminate\Support\ViewErrorBag);
-$r=function($user)use($app,$session){$r=Request::create('/erp/rot-reminders/poll','GET');$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$app->instance('request',$r);return $r;};
+$r=function($user)use($app,$session){$r=Request::create('/erp/rot-reminders/poll','GET');$r->setLaravelSession($session);$app->instance('request',$r);$r->setUserResolver(fn()=>$user);return $r;};
 $response=$c->poll($r($admin));$json=$response->getData(true);
 ck($response->getStatusCode()===200&&$json['warning_seconds']===300&&is_array($json['items']),'Actual poll response invalid');
 ck(str_contains($response->headers->get('Cache-Control'),'no-store'),'Reminder must not cache');
 foreach($json['items'] as $item)ck($item['remaining_seconds']<=300&&str_contains($item['job_url'],'job-cards'),'Bad live reminder');
-try{$c->poll($r(null));throw new RuntimeException('Anonymous admitted');}catch(\Symfony\Component\HttpKernel\Exception\HttpException $ex){ck($ex->getStatusCode()===403,'Wrong access denial');}
+$anonymous=$r(null);ck($anonymous->user()===null,'Anonymous test resolver not isolated');try{$c->poll($anonymous);throw new RuntimeException('Anonymous admitted');}catch(\Symfony\Component\HttpKernel\Exception\HttpException $ex){ck($ex->getStatusCode()===403,'Wrong access denial');}
 $staff=\App\Models\ErpAuthUser::query()->where('active',1)->get()->first(fn($u)=>!$u->isAdmin());
-if($staff){try{$c->poll($r($staff));throw new RuntimeException('Staff admitted');}catch(\Symfony\Component\HttpKernel\Exception\HttpException $ex){ck($ex->getStatusCode()===403,'Wrong staff denial');}}
+if($staff){$staffReq=$r($staff);ck($staffReq->user()===$staff,'Staff test resolver not isolated');try{$c->poll($staffReq);throw new RuntimeException('Staff admitted');}catch(\Symfony\Component\HttpKernel\Exception\HttpException $ex){ck($ex->getStatusCode()===403,'Wrong staff denial');}}
 ck(\Illuminate\Support\Facades\Route::has('erp.rot-reminders.poll'),'Poll route missing');
 echo 'ROT_REMINDER_LIVE_POLL_AND_ADMIN_GUARD_PASS; LIVE_RUNNING='.$json['running_count'].' ALERTS='.count($json['items']).' SUPPRESSED='.$json['suppressed_count'].PHP_EOL;
 // Render an existing authenticated ERP view that inherits the shared layout.
