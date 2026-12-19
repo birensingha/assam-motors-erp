@@ -62,4 +62,52 @@ foreach([
   }
  }
 }
+
+echo "AM282_FINANCE_DISTRIBUTIONS_BEGIN\n";
+foreach([
+ 'workshop_staff_finance_journals'=>['entry_type','reversal_of'],
+ 'workshop_staff_finance_lines'=>['account_code','account_group'],
+ 'workshop_payment_vouchers'=>['source_type','payee_type','record_status'],
+ 'workshop_expenses'=>['expense_category','expense_against','payment_status','record_status','coupon_company'],
+] as $table=>$groupCols) {
+ if (!Schema::hasTable($table))continue;
+ foreach ($groupCols as $field) {
+  if (!Schema::hasColumn($table,$field))continue;
+  try{
+   $q=DB::table($table)->select($field,DB::raw('COUNT(*) AS n'))
+    ->when(Schema::hasColumn($table,'staff_id'),
+      fn($q)=>$q->whereNotNull('staff_id'))
+    ->groupBy($field)->limit(40)->get();
+   foreach($q as $one) {
+    $key = (string)($one->{$field}??'NULL');
+    if ($field==='coupon_company') $key = $key ? 'SET' : 'BLANK';
+    if ($field==='reversal_of') $key = $key ? 'REVERSED_REF_SET' : 'ORIGINAL';
+    echo "GROUP $table $field=".substr($key,0,55)." COUNT=".(int)$one->n."\n";
+   }
+  }catch(\Throwable $e){echo "GROUP_ERROR $table $field ".get_class($e)."\n";}
+ }
+}
+foreach([
+ 'app/Http/Controllers/Web/AdminStaffFinanceLedgerController.php',
+ 'app/Http/Controllers/Web/AdminStaffMultiExpensePaymentController.php',
+ 'app/Http/Controllers/Web/AdminPaymentVoucherEditController.php'
+] as $path) {
+ if (!is_file($path))continue;
+ echo "SOURCE_REVIEW $path\n";
+ $lines=file($path);$matches=[];
+ foreach($lines as $i=>$line){
+  if(preg_match('/staff_finance|staff_id|journal|entry_type|account_code|account_group|reversal_of|salary|coupon|purchase|void|record_status|source_type/i',$line)
+    && !preg_match('/password|secret|token|smtp|\\.env|private.key/i',$line))$matches[]=$i;
+ }
+ $taken=[];
+ foreach(array_slice($matches,0,105) as $pos) {
+  foreach(range(max(0,$pos-1),min(count($lines)-1,$pos+1)) as $i) $taken[$i]=true;
+ }
+ foreach(array_keys($taken) as $i) {
+  $line=trim($lines[$i]);
+  if (!preg_match('/password|secret|token|smtp|\\.env|private.key/i',$line))
+   echo "L".($i+1)." ".substr($line,0,250)."\n";
+ }
+}
+echo "AM282_SOURCE_REVIEW_COMPLETE\n";
 echo "AM282_AUDIT_READ_ONLY_COMPLETE\n";
