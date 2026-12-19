@@ -43,8 +43,8 @@ class AdminStaffLedgerController extends Controller
         return [
             'ready' => true, 'amount' => $amount, 'date' => $date,
             'number' => $this->first($columns, ['voucher_no', 'payment_no', 'reference_no']),
-            'narration' => $this->first($columns, ['narration', 'description', 'remarks', 'notes']),
-            'status' => $this->first($columns, ['status', 'payment_status']),
+            'narration' => $this->first($columns, ['notes', 'narration', 'description', 'remarks']),
+            'status' => $this->first($columns, ['record_status', 'status', 'payment_status']),
             'mode' => $this->first($columns, ['payment_mode', 'mode']),
         ];
     }
