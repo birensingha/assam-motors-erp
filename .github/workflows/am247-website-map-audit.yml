@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 permissions: {contents: read}
 concurrency:
-  group: assam-motors-staging-control
+  group: am247-website-readonly-audit
   cancel-in-progress: false
 jobs:
   site-map:
