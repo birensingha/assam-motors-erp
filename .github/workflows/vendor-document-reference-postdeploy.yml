@@ -74,6 +74,8 @@ jobs:
           confirmCheck($found,'ORIGINAL_REFERENCE_1000_AVAILABLE');
           $user=ErpAuthUser::query()->where('active',1)->get()->first(fn($u)=>$u->isAdmin());
           confirmCheck($user!==null,'ADMIN_RENDER_FIXTURE');
+          // ShareErrorsFromSession ordinarily provides this in the HTTP web middleware.
+          $app['view']->share('errors',new \Illuminate\Support\ViewErrorBag());
           try { foreach([
             ['purchase','/erp/purchases/create',AdminPurchasePageController::class,'create',PurchaseService::class],
             ['expense','/erp/expenses/create',AdminExpensePaymentPageController::class,'createExpense',ExpensePaymentService::class],
