@@ -34,9 +34,10 @@ jobs:
           test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
           test -n "$KEY" || test -n "$PASSWORD"
           install -d -m 700 ~/.ssh
-          for i in 1 2 3 4; do
-            if timeout 18 ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
-            sleep 3
+          for i in 1 2 3 4 5 6 7 8; do
+            if timeout 22 ssh-keyscan -T 18 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            echo "SSH host fingerprint check retry $i"
+            sleep $((i*2))
           done
           test -s ~/.ssh/known_hosts
           if [ -n "$KEY" ]; then
