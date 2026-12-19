@@ -38,3 +38,20 @@ foreach(['am275_expense_categories','workshop_expense_categories'] as $t)if(\Ill
 }
 echo 'AUDIT_COMPLETE_NO_DATA_WRITES'.PHP_EOL;"""
 subprocess.run(['php','-r',php],cwd=root,check=True)
+
+print('FOCUSED_SOURCE_FOR_SAFE_PATCH')
+for name in ['app/Http/Controllers/Web/AdminExpensePaymentPageController.php','app/Services/ExpensePaymentService.php','app/Services/StaffMultiExpensePaymentService.php','app/Services/ExpenseAmountCorrectionService.php','app/Http/Controllers/Web/AdminWorkshopProfitControlController.php','resources/views/expenses/index.blade.php','resources/views/expenses/show.blade.php','resources/views/customer-journals/index.blade.php','app/Http/Controllers/Web/AdminMoneyReceiptController.php']:
+ p=root/name
+ lines=p.read_text(errors='replace').splitlines()
+ print('FOCUSED_FILE',name)
+ if 'resources/views' in name:
+  for i,l in enumerate(lines,1):print(f'{i}: {l}')
+ else:
+  for i,l in enumerate(lines):
+   if not re.search(r'function\s+(expenses|showExpense|voidExpense|voidPayment|void|expenseRows|expenseSummary|expenseList|expenseDetails|correct|index|store|report|summary|makeReport|buildReport|profit|voidVoucher)\s*\(',l,re.I):continue
+   end=next((j for j in range(i+1,len(lines)) if re.match(r'\s*(public|private|protected)\s+(static\s+)?function\s+',lines[j])),len(lines))
+   if 'MoneyReceipt' in name and 'store' not in l:continue
+   for j in range(max(i-1,0),min(end,i+230)):print(f'{j+1}: {lines[j]}')
+  if 'ProfitControl' in name:
+   for j in range(210,min(285,len(lines))):print(f'{j+1}: {lines[j]}')
+print('FOCUSED_AUDIT_COMPLETE')
