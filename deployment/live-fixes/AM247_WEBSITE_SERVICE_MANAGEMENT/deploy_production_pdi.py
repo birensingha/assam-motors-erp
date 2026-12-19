@@ -90,7 +90,7 @@ def make_patches():
     files["index"]=html
 
     js=cur["script"]
-    client=(here.parent.parent/"WEBSITE_PDI_PRICE/pdi-pricing-client.js")
+    client=(here/"pdi-pricing-client.js")
     if not client.is_file():raise RuntimeError("PDI_PROD_STOP_PDI_CLIENT_SOURCE_MISSING")
     client_text=client.read_text()
     client_text=once(client_text,
