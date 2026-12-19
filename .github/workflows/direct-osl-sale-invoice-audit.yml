@@ -1,0 +1,90 @@
+name: Direct OSL Sale Invoice Read-Only Integration Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/direct-osl-sale-invoice-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect specific job without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $db=\Illuminate\Support\Facades\DB::class;$schema=\Illuminate\Support\Facades\Schema::class;
+          $db::statement('SET TRANSACTION READ ONLY');$db::beginTransaction();
+          try{
+            foreach(['invoices','direct_invoice_requests','direct_invoice_lines','customer_ledger','am_customer_master','workshop_osl_master','invoice_credit_notes'] as $t){
+              if(!$schema::hasTable($t))throw new RuntimeException('Missing table '.$t);
+              echo 'TABLE '.$t.PHP_EOL;
+              foreach($db::select('SHOW COLUMNS FROM '.$t) as $c)echo 'COLUMN '.$t.' '.$c->Field.' '.$c->Type.' NULL='.$c->Null.PHP_EOL;
+            }
+            foreach(\Illuminate\Support\Facades\Route::getRoutes() as $r){
+              if(preg_match('/erp\.(counter-sales|sales-register|invoices|money-receipts|invoice-credit-note)/',(string)$r->getName()))
+                echo 'ROUTE '.$r->getName().' '.$r->getActionName().' '.$r->uri().PHP_EOL;
+            }
+            echo 'DIRECT_OSL_SCHEMA_ROUTE_READONLY_PASS'.PHP_EOL;
+          }finally{$db::rollBack();}
+          PHP
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for name in ['CounterPartsInvoiceController','AdminUnifiedSalesRegisterController','AdminServiceSalesRegisterController','AdminJobCardLifecyclePageController']:
+              f=Path('app/Http/Controllers/Web/'+name+'.php')
+              if not f.is_file():continue
+              s=f.read_text(errors='replace')
+              print('SOURCE',name)
+              for i,line in enumerate(s.splitlines(),1):
+                  if re.search(r'password|secret|credential|csrf_token',line,re.I):continue
+                  if name!='AdminJobCardLifecyclePageController' or re.search(r'direct_invoice|CounterPartsInvoice|showInvoice|printInvoice|historicalDetached',line):print('SRC',i,line[:450])
+          print('DIRECT_OSL_SOURCE_READONLY_PASS')
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

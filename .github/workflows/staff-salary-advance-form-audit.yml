@@ -1,0 +1,77 @@
+name: Staff Salary Advance Payment Form Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/staff-salary-advance-form-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect specific job without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ['resources/views/payments/create.blade.php','app/Services/StaffPaymentVoucherService.php','app/Http/Controllers/Web/AdminExpensePaymentPageController.php','app/Http/Controllers/Web/AdminStaffFinanceLedgerController.php']:
+              p=Path(name)
+              print('SOURCE_BEGIN',p)
+              lines=p.read_text().splitlines()
+              if 'AdminExpensePaymentPageController' in name:
+                  hits=[i for i,l in enumerate(lines) if 'function storePayment' in l or 'StaffPaymentVoucherService' in l]
+                  idx=set()
+                  for i in hits:idx.update(range(max(0,i-3),min(len(lines),i+70)))
+              elif 'AdminStaffFinanceLedgerController' in name:
+                  hits=[i for i,l in enumerate(lines) if 'SALARY_ADVANCE' in l or 'function store(' in l]
+                  idx=set()
+                  for i in hits:idx.update(range(max(0,i-8),min(len(lines),i+40)))
+              else:idx=range(len(lines))
+              for i in sorted(idx):print(i+1,lines[i])
+              print('SOURCE_END',p)
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

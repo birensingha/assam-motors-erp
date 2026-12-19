@@ -1,0 +1,87 @@
+name: Vendor Reference - Purchase and Expense Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/vendor-reference-purchase-expense-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect reference allocation contracts (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app/Services/PurchaseService.php')
+          s=p.read_text()
+          for start,end in [('    public function savePartBatch(', '    public function saveOsl('),('    public function delete(', '    public function negativeStock(')]:
+              a=s.index(start);b=s.index(end,a+len(start))
+              print('SOURCE_BEGIN '+start);print(s[a:b]);print('SOURCE_END')
+          for p in [Path('resources/views/purchases/create.blade.php'),Path('resources/views/expenses/create.blade.php'),Path('resources/views/purchases/osl-create.blade.php'),Path('resources/views/payments/show.blade.php'),Path('resources/views/expenses/show.blade.php')]:
+              s=p.read_text()
+              if p.name=='show.blade.php':
+                  lines=s.splitlines()
+                  s='\n'.join(l for l in lines if any(x in l for x in ['amount','debitUses','allocations','payment_mode','Payment History','source_reference']))
+              elif 'osl-create' in p.name:
+                  s='\n'.join(l for l in s.splitlines() if any(x in l for x in ['<form','</form','name="vendor_id"','type="submit"','Save','@endsection']))
+              else:
+                  s='\n'.join(l for l in s.splitlines() if any(x in l for x in ['purchase-save-btn','expense-actions','Grand Total','grand-total','expense-total','expense-base','expense-gst','payment-now-card','purchase-form','expense-form']))
+              print('SOURCE_BEGIN',p);print(s);print('SOURCE_END')
+          PY
+          php -d display_errors=1 <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app=require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          foreach(['workshop_payment_vouchers','workshop_payment_allocations','workshop_vendor_debit_uses','workshop_purchase_batches','workshop_expenses'] as $name){
+              echo "TABLE $name\n";
+              foreach(\Illuminate\Support\Facades\DB::select('SHOW COLUMNS FROM `'.$name.'`') as $c) echo $c->Field.' '.$c->Type.' '.$c->Null.PHP_EOL;
+          }
+          PHP
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

@@ -1,0 +1,95 @@
+name: Vendor Document Reference - Read-only postdeploy check
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/vendor-document-reference-postdeploy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Verify deployed forms and original payment (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          php -d display_errors=1 <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app=require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          use Illuminate\Support\Facades\DB;
+          use App\Models\ErpAuthUser;
+          use App\Http\Controllers\Web\AdminPurchasePageController;
+          use App\Http\Controllers\Web\AdminExpensePaymentPageController;
+          use App\Services\PurchaseService;
+          use App\Services\ExpensePaymentService;
+          use App\Services\VendorDocumentDebitService;
+          function confirmCheck($v,$name){if(!$v)throw new RuntimeException($name.' failed');echo $name."=PASS\n";}
+          $source=DB::table('workshop_payment_vouchers')->where('voucher_no','PAY-20261218-000125')->first();
+          confirmCheck($source && $source->record_status==='ACTIVE' && (float)$source->amount===1000.0,'ORIGINAL_PAYMENT_UNCHANGED');
+          $refs=app(VendorDocumentDebitService::class)->sources();
+          $found=false;
+          foreach($refs as $r)if((int)$r['voucher_id']===(int)$source->id && (float)$r['available']===1000.0)$found=true;
+          confirmCheck($found,'ORIGINAL_REFERENCE_1000_AVAILABLE');
+          $user=ErpAuthUser::query()->where('active',1)->get()->first(fn($u)=>$u->isAdmin());
+          confirmCheck($user!==null,'ADMIN_RENDER_FIXTURE');
+          // ShareErrorsFromSession ordinarily provides this in the HTTP web middleware.
+          $app['view']->share('errors',new \Illuminate\Support\ViewErrorBag());
+          try { foreach([
+            ['purchase','/erp/purchases/create',AdminPurchasePageController::class,'create',PurchaseService::class],
+            ['expense','/erp/expenses/create',AdminExpensePaymentPageController::class,'createExpense',ExpensePaymentService::class],
+          ] as [$kind,$path,$controller,$action,$service]){
+            $request=\Illuminate\Http\Request::create($path,'GET');
+            $request->setLaravelSession($app['session']->driver());
+            $app->instance('request',$request);
+            $request->setUserResolver(fn()=>$user);
+            $view=app($controller)->{$action}($request,app($service));
+            $html=$view->render();
+            confirmCheck(str_contains($html,'Bill-wise Adjustment') && str_contains($html,'am-match-source') && str_contains($html,'OA-PAY-20261218-000125'),strtoupper($kind).'_REFERENCE_FORM_RENDER');
+          }} catch(\Throwable $e) { echo 'FORM_RENDER_TEST_FAILED '.get_class($e).': '.$e->getMessage().PHP_EOL; exit(1); }
+          PHP
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

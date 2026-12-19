@@ -1,0 +1,82 @@
+name: Customer Transfer Parts and OSL Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/customer-transfer-parts-osl-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect specific job without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          use Illuminate\Support\Facades\DB;
+          DB::statement('SET TRANSACTION READ ONLY');DB::beginTransaction();
+          try{
+            foreach(['job_card_parts','job_card_labour','job_cards','customer_charge_transfer_drafts'] as $t)echo 'SCHEMA '.$t.' '.json_encode(DB::select('SHOW COLUMNS FROM '.$t)).PHP_EOL;
+            echo 'OSL_TABLES '.json_encode(DB::select("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME LIKE '%osl%'")).PHP_EOL;
+            foreach(DB::table('job_card_parts')->where('job_card_id',89)->get() as $r)echo 'PART '.json_encode($r).PHP_EOL;
+            foreach(DB::table('job_card_labour')->whereRaw("UPPER(COALESCE(mechanic_name,''))='OSL'")->limit(3)->get() as $r)echo 'OSL '.json_encode(array_intersect_key((array)$r,array_flip(['id','job_card_id','description','rot_code','total','gst_percent','discount_amount','mechanic_name','billing_included','execution_status']))).PHP_EOL;
+            echo 'TRANSFER_LINES_AUDIT_PASS'.PHP_EOL;
+          }finally{DB::rollBack();}
+          PHP
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in Path('app').rglob('*.php'):
+              if not any(x in p.name.lower() for x in ['billing','total','invoice','jobcard','osl']):continue
+              s=p.read_text().splitlines()
+              hits=[i for i,l in enumerate(s) if any(x in l for x in ['function calculateTotals','function totals(','function recomputeTotals','function invoiceTotals','function calculateGst','function taxable','function gst','function recalculate','function recalc','function computeTotals']) ]
+              for i in hits:
+                  print('SOURCE',p,i+1)
+                  for k in range(i,min(i+65,len(s))):print(k+1,s[k][:500])
+          PY
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
