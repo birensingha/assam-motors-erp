@@ -1,0 +1,75 @@
+name: AM282 Unified Staff Account Ledger STAGING Deploy
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/am282-unified-staff-ledger-staging-deploy.yml'
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint read-only source and guarded deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile deployment/live-fixes/AM282_STAFF_ACCOUNT_LEDGER/apply.py
+          php -l deployment/live-fixes/AM282_STAFF_ACCOUNT_LEDGER/files/AdminStaffLedgerController.php
+          php -l deployment/live-fixes/AM282_STAFF_ACCOUNT_LEDGER/verify.php
+      - name: Configure staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for n in 1 2 3 4; do
+            if timeout 15 ssh-keyscan -T 10 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass
+          fi
+      - name: Staging-only install, runtime balance QA, or automatic source rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM282_DEPLOY"'
+          "${SCP[@]}" -r deployment/live-fixes/AM282_STAFF_ACCOUNT_LEDGER/. "$REMOTE:~/AM282_DEPLOY/"
+          "${SSH[@]}" "$REMOTE" "set -e; P=\$HOME/AM282_DEPLOY; python3 \"\$P/apply.py\" check '$ROOT'; python3 \"\$P/apply.py\" apply '$ROOT'; cd '$ROOT'; if ! php \"\$P/verify.php\"; then echo 'AM282_QA_FAILED_ROLLBACK'; python3 \"\$P/apply.py\" rollback '$ROOT'; exit 1; fi"
+      - name: Verify staging ERP login HTTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 25 https://staging.assammotors.com/erp/login)"
+          echo "AM282_STAGING_LOGIN_HTTP=$code"
+          test "$code" = 200
+      - name: Cleanup SSH credential file
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
