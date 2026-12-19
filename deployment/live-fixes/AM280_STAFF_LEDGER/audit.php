@@ -42,4 +42,32 @@ if (Schema::hasTable('workshop_payment_vouchers') &&
    }
   } catch (\Throwable $e) { echo 'PAYMENT_COUNT_ERROR '.get_class($e)."\n"; }
 }
+$allTables = DB::select("SHOW TABLES");
+foreach ($allTables as $row) {
+  $table = (string) array_values((array)$row)[0];
+  if (preg_match('/staff|journal|ledger|payment|voucher|salary|advance/i', $table)) {
+    echo "RELEVANT_TABLE $table\n";
+  }
+}
+foreach ([
+ 'app/Http/Controllers/Web/AdminExpensePaymentPageController.php',
+ 'app/Services/ExpensePaymentService.php',
+ 'app/Services/MultiPurchasePaymentService.php',
+] as $file) {
+ if (!is_file($file)) continue;
+ echo "SOURCE_METHODS $file\n";
+ foreach (file($file) as $line) {
+   if (preg_match('/^\s*(?:public|protected|private)\s+(?:static\s+)?function\s+([a-zA-Z0-9_]+)\s*\(/', $line, $m)) {
+     echo "METHOD ".$m[1]."\n";
+   }
+ }
+}
+if (Schema::hasTable('workshop_payment_vouchers') &&
+    Schema::hasColumn('workshop_payment_vouchers','record_status')) {
+  foreach (DB::table('workshop_payment_vouchers')
+      ->select('record_status',DB::raw('COUNT(*) AS n'))
+      ->where('payee_type','STAFF')->groupBy('record_status')->get() as $row) {
+    echo "STAFF_VOUCHER_STATUS ".(string)$row->record_status." COUNT ".(int)$row->n."\n";
+  }
+}
 echo "AM280_AUDIT_COMPLETE_NO_FINANCIAL_WRITES\n";
