@@ -1,0 +1,109 @@
+name: Vendor Reference - Purchase and Expense Audit
+on:
+  push:
+    branches: [feature/direct-osl-sales-invoice-20261212]
+    paths:
+      - '.github/workflows/vendor-reference-purchase-expense-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: assam-motors-staging-readonly-direct-osl
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - name: Prepare remote access
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect reference allocation contracts (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -i ~/.ssh/id_ed25519 -p "$PORT" -o ConnectTimeout=12 -o BatchMode=yes)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -p "$PORT" -o ConnectTimeout=12)
+          fi
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ROOT="$HOME/domains/assammotors.com/assam-erp-staging"
+          cd "$ROOT"
+          test -f artisan
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [
+            'app/Services/PurchaseService.php',
+            'app/Http/Controllers/Web/AdminPurchasePageController.php',
+            'app/Http/Controllers/Web/AdminExpensePaymentPageController.php',
+            'app/Services/MultiPurchasePaymentService.php',
+            'resources/views/purchases/create.blade.php',
+            'resources/views/expenses/create.blade.php',
+          ]
+          for p in Path('app/Services').glob('*.php'):
+              if any(s in p.name.lower() for s in ('debit','allocation','expense','vendor','payment','reference')):
+                  if str(p) not in files: files.append(str(p))
+          for name in files:
+              p=Path(name)
+              if not p.is_file(): continue
+              lines=p.read_text().splitlines()
+              print('SOURCE_BEGIN',p,len(lines))
+              if '/views/' in name:
+                  hits=[i for i,l in enumerate(lines) if any(x in l for x in ['<form','</form','name="vendor_id"','name="payee','save','Save','pay-now','@section','@endsection','@push','@endpush'])]
+                  idx=set()
+                  for i in hits: idx.update(range(max(0,i-2),min(len(lines),i+4)))
+              elif p.name=='PurchaseService.php':
+                  hits=[i for i,l in enumerate(lines) if 'function ' in l or 'vendor_id' in l or 'purchase_id' in l]
+                  idx=set()
+                  for i in hits: idx.update(range(max(0,i-2),min(len(lines),i+5)))
+              else:
+                  idx=range(len(lines))
+              for i in sorted(idx): print(i+1,lines[i])
+              print('SOURCE_END',p)
+          print('ROUTES')
+          for p in Path('routes').glob('*.php'):
+              for i,l in enumerate(p.read_text().splitlines()):
+                  if any(x in l for x in ('AdminPurchasePageController','AdminExpensePaymentPageController','payments.store','expenses.store','purchases.store')): print(str(p),i+1,l)
+          PY
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+          use Illuminate\\Support\\Facades\\DB;
+          DB::statement('SET TRANSACTION READ ONLY');DB::beginTransaction();
+          try{
+            foreach(DB::select('SHOW TABLES') as $row){
+              $name=(string)array_values((array)$row)[0];
+              if(!preg_match('/payment|purchase|expense|allocat|debit|reference/i',$name))continue;
+              if(!preg_match('/^[a-zA-Z0-9_]+$/',$name))continue;
+              echo 'TABLE '.$name.PHP_EOL;
+              foreach(DB::select('SHOW COLUMNS FROM `'.$name.'`') as $c) echo $c->Field.' '.$c->Type.' '.$c->Null.PHP_EOL;
+            }
+          }finally{DB::rollBack();}
+          PHP
+          REMOTE
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
