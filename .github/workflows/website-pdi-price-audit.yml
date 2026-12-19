@@ -1,4 +1,4 @@
-name: ERP Website PDI Rate Source Audit
+name: ERP Website PDI Rate Detailed Audit
 on:
   push:
     branches: [feature/erp-pdi-website-pricing-20261219]
