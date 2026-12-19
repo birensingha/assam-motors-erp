@@ -41,7 +41,7 @@ jobs:
           else
             sudo apt-get update -qq;sudo apt-get install -qq -y sshpass
           fi
-      - name: Guarded stage-only deployment and read-only ROT timing verification
+      - name: Guarded stage-only deployment and isolated authentication / ROT timing verification
         shell: bash
         run: |
           set -euo pipefail
