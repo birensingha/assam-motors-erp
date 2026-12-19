@@ -110,4 +110,21 @@ foreach([
  }
 }
 echo "AM282_SOURCE_REVIEW_COMPLETE\n";
+
+foreach([
+ 'app/Http/Controllers/Web/AdminStaffFinanceLedgerController.php'=>[[64,125]],
+ 'app/Http/Controllers/Web/AdminStaffMultiExpensePaymentController.php'=>[[13,175]],
+] as $path=>$ranges){
+ if(!is_file($path))continue;
+ echo "SELECTED_SOURCE $path\n";
+ $lines=file($path);
+ foreach($ranges as [$begin,$end]){
+  for($i=$begin-1;$i<min($end,count($lines));$i++){
+   $line=trim($lines[$i]);
+   if(preg_match('/password|secret|token|smtp|private.key|\.env/i',$line))continue;
+   echo "S".($i+1)." ".substr($line,0,245)."\n";
+  }
+ }
+}
+
 echo "AM282_AUDIT_READ_ONLY_COMPLETE\n";
