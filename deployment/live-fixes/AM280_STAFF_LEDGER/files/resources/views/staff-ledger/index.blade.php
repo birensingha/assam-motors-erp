@@ -3,6 +3,7 @@
 @section('topbar_title', 'Staff Ledger')
 @section('content')
 {{-- AM280_WORKSHOP_STAFF_LEDGER: only source-linked vouchers; never invent opening balances. --}}
+{{-- AM281_REMOVE_STAFF_SEARCH_BOX: keep single staff dropdown. --}}
 <style>
 .am280{font-family:inherit;color:#203c57;display:grid;gap:11px}
 .am280-panel{background:#fff;border:1px solid #d5e3ef;border-radius:11px;padding:14px;box-shadow:0 2px 9px #203f5a08}
@@ -44,8 +45,7 @@
  </div>
  <div class="am280-panel am280-no-print">
   <form method="GET" action="{{ route('erp.staff-ledger.index') }}" class="am280-form">
-   <label>Search Staff Master
-    <input id="am280-search" type="search" autocomplete="off" placeholder="Type staff name or staff code" aria-label="Filter staff selection">
+   <label>Select Staff
     <select id="am280-staff" name="staff_id" aria-label="Select staff" required>
      <option value="">— Select Staff —</option>
      @foreach($staff as $person)
@@ -103,17 +103,4 @@
   <div class="am280-panel am280-none">Select a staff member to view linked payment transactions.</div>
  @endif
 </section>
-<script>
-(function(){
-const box=document.getElementById('am280-search'),select=document.getElementById('am280-staff');
-if(!box||!select)return;
-const original=Array.from(select.options).map(o=>o.cloneNode(true));
-box.addEventListener('input',function(){
- const q=box.value.trim().toLocaleLowerCase(),old=select.value;
- const visible=original.filter(o=>!o.value||o.value===old||o.textContent.toLocaleLowerCase().includes(q));
- select.replaceChildren(...visible.map(o=>o.cloneNode(true)));
- if(visible.some(o=>o.value===old))select.value=old;
-});
-})();
-</script>
 @endsection
