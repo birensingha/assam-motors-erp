@@ -69,3 +69,5 @@ jobs:
             python3 ~/AM247_PROD_FULL_SERVICES/deploy_production_catalog_v2_ui.py verify '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
+
+# Hostinger runtime is PHP-only; JS lint is performed on GitHub runner.
