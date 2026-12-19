@@ -4,7 +4,7 @@
 .amrot-trigger.has-alerts{background:#fff2cd;color:#784b00;border-color:#e5b955}
 .amrot-trigger.has-overdue{background:#ffe3e1;color:#9a2424;border-color:#e68d87}
 .amrot-trigger [data-amrot-count]{min-width:14px;text-align:center;border-radius:5px;background:rgba(255,255,255,.22);padding:1px 3px}
-#amrot-panel[hidden]{display:none!important}
+#amrot-panel[hidden],#amrot-footer[hidden],.amrot-trigger[hidden]{display:none!important}
 #amrot-panel{position:fixed;z-index:12000;right:18px;bottom:18px;width:min(420px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;background:#fff;color:#173b59;border:1px solid #b6cadd;border-radius:10px;box-shadow:0 8px 28px #102e5638;font:13px/1.45 Arial,sans-serif;box-sizing:border-box}
 #amrot-panel *{box-sizing:border-box}
 .amrot-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;background:#14365d;color:white;position:sticky;top:0;z-index:1}
@@ -70,7 +70,7 @@
     count.textContent=failed?'!':String(items.length);
     // Re-render only at server poll; sub-second countdown uses server-sampled baseline, not local wall clock.
     list.replaceChildren();
-    info.textContent=failed?'Unable to refresh ROT reminders. Retrying…':items.length?items.length+' running ROT'+(items.length===1?'':'s')+' due within 5 minutes or overdue.':'No running ROT is due within 5 minutes.';
+    const message=failed?'Unable to refresh ROT reminders. Retrying…':items.length?items.length+' running ROT'+(items.length===1?'':'s')+' due within 5 minutes or overdue.':'No running ROT is due within 5 minutes.';if(info.textContent!==message)info.textContent=message;
     footer.hidden=!items.length||failed;
     for(const item of items){
       const box=el('div','amrot-item'),line=el('div','amrot-line'),staff=el('span','',item.staff_name||item.staff_code||'Assigned staff');
