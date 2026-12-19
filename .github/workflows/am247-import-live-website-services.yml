@@ -1,0 +1,69 @@
+name: AM247 Import Existing Live Website Services into ERP
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-import-live-website-services.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-production-control
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP import syntax
+        run: php -l deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/import_existing_site_services.php
+      - name: Prepare Hostinger SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if timeout 18 ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Confirm production is ready then import actual website services
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM247_SERVICE_IMPORT"'
+          "${SCP[@]}" deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/import_existing_site_services.php \
+            "$REMOTE:~/AM247_SERVICE_IMPORT/"
+          "${SSH[@]}" "$REMOTE" "set -e; \
+            grep -q 'AM247_PRODUCTION_ALL_SERVICES_V2' '$ROOT/../public_html/index.html'; \
+            grep -q 'AM247_PRODUCTION_ALL_SERVICES_V2' '$ROOT/../public_html/api/service-create.php'; \
+            curl -fsSL --max-time 18 'https://assammotors.com/website-services-live.js?v=am247-production-service-master-v2' | grep -q 'Price after inspection'; \
+            php ~/AM247_SERVICE_IMPORT/import_existing_site_services.php '$ROOT'; \
+            curl -fsSL --max-time 18 'https://assammotors.com/api/website-services.php' | \
+              python3 -c 'import json,sys; d=json.load(sys.stdin); keys={s[\"service_key\"]:s for s in d[\"services\"]}; expect={\"pdi\",\"general-service\",\"oil-change\",\"ac-service\",\"brake-repair\",\"wheel-alignment\",\"denting-painting\",\"diagnostics\"}; assert expect.issubset(keys), \"Missing ERP service\"; assert all(keys[k][\"price_mode\"]==\"quote\" and keys[k][\"payable_paise\"]==0 for k in expect-{ \"pdi\" }), \"Unexpected imported price\"; print(\"AM247_PUBLIC_ALL_8_SERVICES_SYNC_PASS\")'"
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
