@@ -55,53 +55,31 @@ jobs:
           test -f artisan
           python3 - <<'PY'
           from pathlib import Path
-          files = [
-            'app/Services/PurchaseService.php',
-            'app/Http/Controllers/Web/AdminPurchasePageController.php',
-            'app/Http/Controllers/Web/AdminExpensePaymentPageController.php',
-            'app/Services/MultiPurchasePaymentService.php',
-            'resources/views/purchases/create.blade.php',
-            'resources/views/expenses/create.blade.php',
-          ]
-          for p in Path('app/Services').glob('*.php'):
-              if any(s in p.name.lower() for s in ('debit','allocation','expense','vendor','payment','reference')):
-                  if str(p) not in files: files.append(str(p))
-          for name in files:
-              p=Path(name)
-              if not p.is_file(): continue
-              lines=p.read_text().splitlines()
-              print('SOURCE_BEGIN',p,len(lines))
-              if '/views/' in name:
-                  hits=[i for i,l in enumerate(lines) if any(x in l for x in ['<form','</form','name="vendor_id"','name="payee','save','Save','pay-now','@section','@endsection','@push','@endpush'])]
-                  idx=set()
-                  for i in hits: idx.update(range(max(0,i-2),min(len(lines),i+4)))
-              elif p.name=='PurchaseService.php':
-                  hits=[i for i,l in enumerate(lines) if 'function ' in l or 'vendor_id' in l or 'purchase_id' in l]
-                  idx=set()
-                  for i in hits: idx.update(range(max(0,i-2),min(len(lines),i+5)))
+          p=Path('app/Services/PurchaseService.php')
+          s=p.read_text()
+          for start,end in [('    public function savePartBatch(', '    public function saveOsl('),('    public function delete(', '    public function negativeStock(')]:
+              a=s.index(start);b=s.index(end,a+len(start))
+              print('SOURCE_BEGIN '+start);print(s[a:b]);print('SOURCE_END')
+          for p in [Path('resources/views/purchases/create.blade.php'),Path('resources/views/expenses/create.blade.php'),Path('resources/views/purchases/osl-create.blade.php'),Path('resources/views/payments/show.blade.php'),Path('resources/views/expenses/show.blade.php')]:
+              s=p.read_text()
+              if p.name=='show.blade.php':
+                  lines=s.splitlines()
+                  s='\n'.join(l for l in lines if any(x in l for x in ['amount','debitUses','allocations','payment_mode','Payment History','source_reference']))
+              elif 'osl-create' in p.name:
+                  s='\n'.join(l for l in s.splitlines() if any(x in l for x in ['<form','</form','name="vendor_id"','type="submit"','Save','@endsection']))
               else:
-                  idx=range(len(lines))
-              for i in sorted(idx): print(i+1,lines[i])
-              print('SOURCE_END',p)
-          print('ROUTES')
-          for p in Path('routes').glob('*.php'):
-              for i,l in enumerate(p.read_text().splitlines()):
-                  if any(x in l for x in ('AdminPurchasePageController','AdminExpensePaymentPageController','payments.store','expenses.store','purchases.store')): print(str(p),i+1,l)
+                  s='\n'.join(l for l in s.splitlines() if any(x in l for x in ['purchase-save-btn','expense-actions','Grand Total','grand-total','expense-total','expense-base','expense-gst','payment-now-card','purchase-form','expense-form']))
+              print('SOURCE_BEGIN',p);print(s);print('SOURCE_END')
           PY
-          php <<'PHP'
+          php -d display_errors=1 <<'PHP'
           <?php
-          require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
-          use Illuminate\\Support\\Facades\\DB;
-          DB::statement('SET TRANSACTION READ ONLY');DB::beginTransaction();
-          try{
-            foreach(DB::select('SHOW TABLES') as $row){
-              $name=(string)array_values((array)$row)[0];
-              if(!preg_match('/payment|purchase|expense|allocat|debit|reference/i',$name))continue;
-              if(!preg_match('/^[a-zA-Z0-9_]+$/',$name))continue;
-              echo 'TABLE '.$name.PHP_EOL;
-              foreach(DB::select('SHOW COLUMNS FROM `'.$name.'`') as $c) echo $c->Field.' '.$c->Type.' '.$c->Null.PHP_EOL;
-            }
-          }finally{DB::rollBack();}
+          require 'vendor/autoload.php';
+          $app=require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          foreach(['workshop_payment_vouchers','workshop_payment_allocations','workshop_vendor_debit_uses','workshop_purchase_batches','workshop_expenses'] as $name){
+              echo "TABLE $name\n";
+              foreach(\Illuminate\Support\Facades\DB::select('SHOW COLUMNS FROM `'.$name.'`') as $c) echo $c->Field.' '.$c->Type.' '.$c->Null.PHP_EOL;
+          }
           PHP
           REMOTE
       - name: Cleanup
