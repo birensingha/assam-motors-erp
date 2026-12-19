@@ -1,0 +1,31 @@
+name: AM280 Staff Ledger Static QA (No Finance Writes)
+on:
+  pull_request:
+    paths:
+      - 'deployment/live-fixes/AM280_STAFF_LEDGER/**'
+      - '.github/workflows/am280-staff-ledger-static-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python guarded installer syntax
+        run: python3 -m py_compile deployment/live-fixes/AM280_STAFF_LEDGER/apply.py
+      - name: PHP source syntax
+        run: |
+          php -l deployment/live-fixes/AM280_STAFF_LEDGER/audit.php
+          php -l deployment/live-fixes/AM280_STAFF_LEDGER/files/app/Http/Controllers/Web/AdminStaffLedgerController.php
+      - name: Safety contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq "auth:web" deployment/live-fixes/AM280_STAFF_LEDGER/apply.py
+          grep -Fq "EnsureErpAdmin" deployment/live-fixes/AM280_STAFF_LEDGER/apply.py
+          grep -Fq "staff_id" deployment/live-fixes/AM280_STAFF_LEDGER/files/app/Http/Controllers/Web/AdminStaffLedgerController.php
+          grep -Fq "STAFF" deployment/live-fixes/AM280_STAFF_LEDGER/files/app/Http/Controllers/Web/AdminStaffLedgerController.php
+          ! grep -Ei "DB::(statement|update|delete|insert)|->(update|delete|insert)\(" deployment/live-fixes/AM280_STAFF_LEDGER/files/app/Http/Controllers/Web/AdminStaffLedgerController.php
+          echo "AM280_STATIC_READONLY_SAFETY_CONTRACT_PASS"
