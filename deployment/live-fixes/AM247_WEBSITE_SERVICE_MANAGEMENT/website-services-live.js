@@ -13,6 +13,9 @@
     return String(s || '').toLowerCase().trim()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
+  function priceText(item) {
+    return item.price_mode === 'quote' ? 'Price after inspection' : currency(item.payable_paise);
+  }
   function currency(paise) {
     return '₹' + (paise/100).toLocaleString('en-IN', {
       minimumFractionDigits: 0, maximumFractionDigits: 2
@@ -39,11 +42,11 @@
   function summary(serviceName) {
     const item = selectedItem();
     if (item) {
-      const old = item.effective_discount_bps > 0
+      const old = item.price_mode !== 'quote' && item.effective_discount_bps > 0
         ? ' <small style="text-decoration:line-through">' + currency(item.regular_paise) + '</small>'
         : '';
       return '<span>' + esc(item.name) + '</span><strong>' +
-        currency(item.payable_paise) + old + '</strong>';
+        priceText(item) + old + '</strong>';
     }
     return '<span>' + esc(serviceName) + '</span><strong>Estimate after inspection</strong>';
   }
@@ -51,7 +54,7 @@
     const item = selectedItem();
     if (!item || (typeof isPdiSelected === 'function' && isPdiSelected())) return;
     const subtitle = document.getElementById('bookingModalSubtitle');
-    if (subtitle) subtitle.textContent = item.name + ' — ' + currency(item.payable_paise);
+    if (subtitle) subtitle.textContent = item.name + ' — ' + priceText(item);
     const summaryEl = document.getElementById('bookingPriceSummary');
     if (summaryEl && summaryEl.querySelector('strong')) summaryEl.innerHTML = summary(item.name);
   }
@@ -65,6 +68,7 @@
 
     // Never alter the separate existing PDI booking mechanism.
     for (const [key, item] of services) {
+      if (!item.booking_enabled) continue;
       let option = [...select.options].find(o =>
         o.dataset.websiteServiceKey === key ||
         slug(o.value) === key ||
@@ -85,7 +89,7 @@
     for (const option of [...select.options]) {
       if (option.value.includes('Pre-Delivery Inspection')) continue;
       const key = option.dataset.websiteServiceKey || slug(option.value);
-      if (managed.has(key) && !services.has(key)) {
+      if (managed.has(key) && (!services.has(key) || !services.get(key).booking_enabled)) {
         if (option.selected) select.value = '';
         option.remove();
       }
@@ -129,9 +133,9 @@
       description.textContent = item.description || '';
       description.style.cssText = 'color:#516174;font-size:13px;min-height:24px;line-height:1.5;';
       const cost = document.createElement('div');
-      cost.textContent = currency(item.payable_paise);
+      cost.textContent = priceText(item);
       cost.style.cssText = 'color:#176342;font-size:24px;font-weight:750;margin:12px 0;';
-      if (item.effective_discount_bps > 0) {
+      if (item.price_mode !== 'quote' && item.effective_discount_bps > 0) {
         const old = document.createElement('span');
         old.textContent = ' ' + currency(item.regular_paise);
         old.style.cssText = 'font-size:13px;text-decoration:line-through;color:#8793a1;margin-left:8px;';
@@ -139,14 +143,23 @@
       }
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = 'Book Service →';
+      button.textContent = item.booking_enabled ? 'Book Service →' : 'Booking temporarily unavailable';
+      button.disabled = !item.booking_enabled;
       button.style.cssText = 'background:#143f74;color:white;border:0;border-radius:6px;padding:10px 14px;cursor:pointer;font-weight:650;';
-      button.addEventListener('click', () => {
+      if(item.booking_enabled) button.addEventListener('click', () => {
         const select = document.getElementById('bService');
         if (select) select.value = item.name;
         if (typeof openBookingModal === 'function') openBookingModal(item.name);
         if (select) select.dispatchEvent(new Event('change', { bubbles: true }));
       });
+      if (item.image_url && /^\/uploads\/website-services\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(item.image_url)) {
+        const pic = document.createElement('img');
+        pic.src = item.image_url;
+        pic.alt = item.name;
+        pic.loading = 'lazy';
+        pic.style.cssText = 'width:100%;height:130px;object-fit:cover;border-radius:8px;margin-bottom:12px;';
+        card.append(pic);
+      }
       card.append(category,heading,description,cost,button);
       grid.append(card);
     });
@@ -164,13 +177,15 @@
     const current = selectedItem();
     const key = current?.service_key;
     const price = current?.payable_paise;
+    const priceMode = current?.price_mode;
+    const canBook = current?.booking_enabled;
     try { await load(); }
     catch (_) {
       if (key && typeof showToast === 'function')
         showToast('Service price unavailable. Please try again.');
       return !key;
     }
-    if (key && (!services.has(key) || services.get(key).payable_paise !== price)) {
+    if (key && (!services.has(key) || services.get(key).payable_paise !== price || services.get(key).price_mode !== priceMode || services.get(key).booking_enabled !== canBook)) {
       if (typeof showToast === 'function')
         showToast('Service price updated. Please review the new amount.');
       return false;
