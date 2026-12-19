@@ -1,9 +1,8 @@
 name: Customer Expense Recovery Journal Read-only Audit
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/customer-expense-recovery-audit.yml'
-      - 'deployment/live-fixes/CUSTOMER_EXPENSE_RECOVERY/audit.py'
+  push:
+    branches: [fix/customer-expense-recovery-journal-20261219]
+    paths: ['deployment/live-fixes/CUSTOMER_EXPENSE_RECOVERY/audit.py']
   workflow_dispatch:
 permissions: {contents: read}
 concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
