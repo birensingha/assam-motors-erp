@@ -42,4 +42,23 @@ foreach($it as $f)if($f->isFile() && str_ends_with($f->getFilename(),'.blade.php
   }
  }
 }
+
+$reportView=$base.'/resources/views/job-cards/inspection-report.blade.php';
+if(is_file($reportView)){
+ echo "EXACT_REPORT_VIEW resources/views/job-cards/inspection-report.blade.php\n";
+ $ls=file($reportView);
+ foreach($ls as $i=>$v){
+  if($i>=210)break;
+  if(preg_match('/password|secret|smtp|private.key/i',$v))continue;
+  echo 'E'.($i+1).' '.substr(trim($v),0,310)."\n";
+ }
+}
+if(is_file($controller)){
+ $ls=file($controller);
+ for($i=1048;$i<min(1127,count($ls));$i++){
+  if(preg_match('/password|secret|smtp|private.key/i',$ls[$i]))continue;
+  echo 'R'.($i+1).' '.substr(trim($ls[$i]),0,280)."\n";
+ }
+}
+
 echo "AM285_DETAIL_READ_ONLY_COMPLETE\n";
