@@ -49,4 +49,11 @@ for subdir in [root/'resources/views',root/'public/js']:
    if not re.search(r'password|secret|auth[_-]?token|private.key',line,re.I):
     print(f'D{num} {line.strip()[:340]}')
 
+p=root/'public/js/am254-global-form-autosave.js'
+if p.exists():
+ lines=p.read_text('utf8',errors='replace').splitlines()
+ print('DRAFT_SKIP_CONTROL_LOGIC')
+ for a,b in [(48,118),(260,280)]:
+  for i in range(a-1,min(b,len(lines))):
+   print(f'Q{i+1} {lines[i].strip()[:300]}')
 print("AM284_PAYMENT_KEY_SOURCE_AUDIT_NO_FINANCIAL_WRITES")
