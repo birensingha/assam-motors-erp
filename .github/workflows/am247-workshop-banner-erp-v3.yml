@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
       HOST: ${{ secrets.STAGING_SSH_HOST }}
@@ -41,7 +41,7 @@ jobs:
           test -n "$KEY" || test -n "$PASSWORD"
           install -d -m 700 ~/.ssh
           for i in 1 2 3 4 5 6; do
-            if timeout 20 ssh-keyscan -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            if timeout 20 ssh-keyscan -4 -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
             sleep 3
           done
           test -s ~/.ssh/known_hosts
