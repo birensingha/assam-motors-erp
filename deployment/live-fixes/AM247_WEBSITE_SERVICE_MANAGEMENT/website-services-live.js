@@ -97,7 +97,58 @@
     ready = true;
     updatePreview();
     renderPublicCards();
+    renderWorkshopBanner();
   }
+
+  // The existing blue "Book Workshop Service" chips are ERP controlled.
+  // Never retain hardcoded service names after receiving an authoritative catalog.
+  let selectedBannerServiceKey = null;
+  function renderWorkshopBanner() {
+    const holder = document.querySelector('.service-banner .service-features');
+    const action = document.querySelector('.service-banner .service-btn');
+    if (!holder || !action) return;
+    const featured = [...services.values()]
+      .filter(s => s.show_in_banner)
+      .sort((a,b) => (a.sort_order || 0) - (b.sort_order || 0) ||
+        a.name.localeCompare(b.name));
+    const chosen = featured.find(s => s.service_key === selectedBannerServiceKey && s.booking_enabled) ||
+      featured.find(s => s.booking_enabled) || null;
+    selectedBannerServiceKey = chosen?.service_key || null;
+    holder.replaceChildren();
+    for (const item of featured) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'service-tag';
+      chip.dataset.service = item.name;
+      chip.textContent = item.price_mode === 'fixed'
+        ? item.name + ' · ' + currency(item.payable_paise) : item.name;
+      chip.disabled = !item.booking_enabled;
+      chip.setAttribute('aria-pressed', String(item.service_key === selectedBannerServiceKey));
+      if (item.service_key === selectedBannerServiceKey) chip.classList.add('active');
+      if (item.booking_enabled) {
+        chip.addEventListener('click', () => {
+          selectedBannerServiceKey = item.service_key;
+          renderWorkshopBanner();
+        });
+      }
+      holder.append(chip);
+    }
+    action.removeAttribute('onclick');
+    action.onclick = null;
+    action.disabled = !chosen;
+    action.textContent = chosen ? 'Book Now →' : 'Booking Unavailable';
+    if (chosen) {
+      action.onclick = () => {
+        if (typeof openBookingModal === 'function') openBookingModal(chosen.name);
+        const select = document.getElementById('bService');
+        if (select) {
+          select.value = chosen.name;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      };
+    }
+  }
+
   function renderPublicCards() {
     const row = document.querySelector('.service-pdi-row');
     if (!row || !row.parentNode) return;
@@ -201,6 +252,18 @@
     if (select) select.addEventListener('change', updatePreview);
     load().catch(() => {
       ready = false;
+      const features = document.querySelector('.service-banner .service-features');
+      const action = document.querySelector('.service-banner .service-btn');
+      if (features) {
+        features.replaceChildren();
+        features.textContent = 'Website service list temporarily unavailable';
+      }
+      if (action) {
+        action.removeAttribute('onclick');
+        action.onclick = null;
+        action.disabled = true;
+        action.textContent = 'Booking Unavailable';
+      }
       // PDI uses its separate verified production price endpoint and remains unaffected.
       // Never fabricate a price if the ERP catalog is unreachable.
     });
