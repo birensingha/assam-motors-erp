@@ -9,6 +9,7 @@ files=[
  ("PAYMENT_SERVICE",root/"app/Services/ExpensePaymentService.php",["savePayment","createVoucher","resolveSource"]),
  ("PAYMENT_VIEW",root/"resources/views/payments/create.blade.php",[]),
  ("STAFF_FINANCE",root/"app/Http/Controllers/Web/AdminStaffFinanceLedgerController.php",["store","reverse"]),
+ ("STAFF_PAYMENT",root/"app/Services/StaffPaymentVoucherService.php",["post","void"]),
  ("STAFF_EXPENSE_MULTI",root/"app/Services/StaffMultiExpensePaymentService.php",["post"]),
 ]
 pattern=re.compile(r"AM231|AM230|AM240|AM226|am231-non-vendor|POSTING LOCKED|submit|STAFF|staff_id|source_type|staff-finance|payment-purpose|source-type|new.reference|NEW_REFERENCE|request_key|save\.disabled|voucher|ledger",re.I)
@@ -28,6 +29,8 @@ for label,p,methods in files:
  else:
   for i,v in enumerate(lines):
    if pattern.search(v):target.update(range(max(0,i-3),min(len(lines),i+4)))
+ if label=="PAYMENT_VIEW":target.update(range(1909,min(2058,len(lines))))
+ if label=="STAFF_PAYMENT":target.update(range(0,min(380,len(lines))))
  for i in sorted(target):
   line=lines[i].strip()
   if len(line)>380:line=line[:380]+" [truncated]"
