@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/am284-staging-deploy.yml'
+      - 'deployment/live-fixes/AM284_REQUEST_KEY_RECOVERY/**'
   workflow_dispatch:
 permissions:
   contents: read
