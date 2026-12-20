@@ -41,6 +41,11 @@ jobs:
             SSH=(sshpass -e ssh -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -p "$PORT")
           fi
           PATCH=deployment/live-fixes/AM_VEHICLE_VARIANT_FUEL_PRESERVE_20261220/apply.py
+          echo '=== VALIDATE EXACT CANDIDATE JAVASCRIPT ON GITHUB RUNNER ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --emit-js' < "$PATCH" > "$RUNNER_TEMP/am-vehicle-variant-candidate.js"
+          node --check "$RUNNER_TEMP/am-vehicle-variant-candidate.js"
+          echo 'VEHICLE_VARIANT_BROWSER_JS_SYNTAX_OK'
           echo '=== SOURCE, BLADE, PHP AND JS PREFLIGHT / READ ONLY ==='
           "${SSH[@]}" "$USERNAME@$HOST" \
             'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$PATCH"
