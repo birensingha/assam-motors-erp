@@ -50,6 +50,7 @@ final class WebsiteServiceCatalog
             'source' => 'existing_pdi_pricing',
             'price_mode' => 'fixed',
             'booking_enabled' => true,
+            'show_in_banner' => false,
             'image_url' => null,
         ];
     }
@@ -77,6 +78,7 @@ final class WebsiteServiceCatalog
                 'regular_paise' => $regular,
                 'price_mode' => $row->price_mode === 'quote' ? 'quote' : 'fixed',
                 'booking_enabled' => (bool) $row->booking_enabled,
+                'show_in_banner' => (bool) $row->show_in_banner,
                 'image_url' => ($row->image_path && preg_match('#^/uploads/website-services/[a-f0-9]{32}\.(?:jpg|png|webp)$#D', $row->image_path))
                     ? $row->image_path : null,
                 'discount_bps' => $bps,
