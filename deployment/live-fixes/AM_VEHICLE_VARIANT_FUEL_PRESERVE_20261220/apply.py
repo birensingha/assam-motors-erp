@@ -75,10 +75,15 @@ def main():
         print('VEHICLE_BLADE_COMPILE_AND_PHP_LINT_OK')
         # Extract the actual affected browser script and test syntax with Node.
         i=new.index(MARKER)
-        begin=new.rfind('<script>',0,i)
-        end=new.find('</script>',i)
-        if begin<0 or end<0:raise RuntimeError('Vehicle JS script markers not found')
-        script=new[begin+len('<script>'):end]
+        # Blade scripts may have type/nonce attributes, and inline scripts can be wrapped.
+        import re
+        openings=list(re.finditer(r'<script\\b[^>]*>',new[:i],re.I))
+        ending=re.search(r'</script\\s*>',new[i:],re.I)
+        if not openings or ending is None:
+            raise RuntimeError('Vehicle JS script markers not found')
+        begin=openings[-1].end()
+        end=i+ending.start()
+        script=new[begin:end]
         script=script.replace('(@json($vehicleCatalog))','([])')
         if '@json(' in script:
             raise RuntimeError('Unreplaced dynamic Blade expression in JS preflight')
