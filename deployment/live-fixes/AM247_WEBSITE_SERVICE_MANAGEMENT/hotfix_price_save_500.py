@@ -33,6 +33,9 @@ def test():
     if r.returncode:raise RuntimeError('AM247_500_BLADE_COMPILE_FAILED_'+r.stderr[-400:]+r.stdout[-400:])
     r=run(['php','artisan','view:clear'],timeout=45)
     if r.returncode:raise RuntimeError('AM247_500_VIEW_CLEAR_FAILED')
+    check=run(['php',str(here/'test_fixed_price_validation.php'),str(root)],timeout=45)
+    if check.returncode:raise RuntimeError('AM247_500_INPUT_REGRESSION_FAILED '+check.stderr[-450:]+check.stdout[-300:])
+    print(check.stdout.strip(),flush=True)
     print('AM247_500_PHP_AND_BLADE_VIEW_PASS',flush=True)
 if mode=='verify':
     test();sys.exit(0)
