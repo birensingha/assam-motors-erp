@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 permissions: {contents: read}
 concurrency:
-  group: assam-motors-staging-control
+  group: assam-motors-staging-control-am285-edit-entry
   cancel-in-progress: false
 jobs:
   apply:
