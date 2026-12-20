@@ -37,6 +37,9 @@ foreach([
  $r=DB::selectOne('SELECT COLUMN_TYPE AS ctype FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?',[$table,$column]);
  $type=(string)($r->ctype??'');
  if(!$type) {echo "AM283_COLUMN_TYPE_NOT_FOUND $table $column\n";exit(3);}
+ if(preg_match('/^(?:var)?char\((\d+)\)/i',$type,$size) && (int)$size[1]<strlen($choice)) {
+  echo "AM283_COLUMN_TOO_SHORT $table $column\n";exit(3);
+ }
  if(strtolower(substr($type,0,5))==='enum(' && !str_contains($type,"'".$choice."'")) {
   echo "AM283_ENUM_RESTRICTED $table $column\n";exit(3);
  }
