@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/am285-inspection-pdi-readonly-audit.yml'
       - 'deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit.php'
+      - 'deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit_detail.php'
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
@@ -20,7 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Lint PHP
-        run: php -l deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit.php
+        run: |
+          php -l deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit.php
+          php -l deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit_detail.php
       - name: Configure staging SSH
         shell: bash
         run: |
@@ -54,8 +57,8 @@ jobs:
             SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM285_AUDIT"'
-          "${SCP[@]}" deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit.php "$REMOTE:~/AM285_AUDIT/audit.php"
-          "${SSH[@]}" "$REMOTE" "cd '$ROOT' && php \"\$HOME/AM285_AUDIT/audit.php\""
+          "${SCP[@]}" deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit.php deployment/live-fixes/AM285_PDI_BUYER_REPORT/audit_detail.php "$REMOTE:~/AM285_AUDIT/"
+          "${SSH[@]}" "$REMOTE" "cd '$ROOT' && php \"\$HOME/AM285_AUDIT/audit.php\" && php \"\$HOME/AM285_AUDIT/audit_detail.php\""
       - name: Remove SSH key
         if: always()
         run: rm -f ~/.ssh/id_ed25519
