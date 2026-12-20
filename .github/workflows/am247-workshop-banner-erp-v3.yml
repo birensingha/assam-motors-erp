@@ -1,0 +1,74 @@
+name: AM247 ERP Workshop Service Banner Controls V3
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-workshop-banner-erp-v3.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: am247-workshop-banner-v3-staging
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - name: Static PHP / Python checks
+        run: |
+          set -euo pipefail
+          MOD=deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT
+          php -l "$MOD/files/app/Support/WebsiteServiceCatalog.php"
+          php -l "$MOD/files/app/Http/Controllers/Web/AdminWebsiteServiceController.php"
+          php -l "$MOD/files/database/migrations/2026_12_20_030000_add_website_service_homepage_banner_flag.php"
+          php -l "$MOD/import_workshop_banner.php"
+          python3 -m py_compile "$MOD/upgrade_services_banner_v3.py"
+      - name: SSH setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4 5 6; do
+            if timeout 20 ssh-keyscan -4 -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Install website banner button controls and import five actual live services
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM247_BANNER_V3"'
+          "${SCP[@]}" -r deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/. "$REMOTE:~/AM247_BANNER_V3/"
+          "${SSH[@]}" "$REMOTE" "python3 ~/AM247_BANNER_V3/upgrade_services_banner_v3.py check '$ROOT' && \
+            python3 ~/AM247_BANNER_V3/upgrade_services_banner_v3.py apply '$ROOT' && \
+            python3 ~/AM247_BANNER_V3/upgrade_services_banner_v3.py verify '$ROOT'"
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519

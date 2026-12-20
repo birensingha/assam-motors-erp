@@ -1,0 +1,28 @@
+name: AM247 Live Website Service Cards Read-only Browser QA
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-live-website-browser-qa.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser QA tooling
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Read-only live website and pricing UI check
+        run: node deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/verify_public_browser.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: am247-public-website-browser-qa
+          path: am247-public-website*.png
+          if-no-files-found: ignore

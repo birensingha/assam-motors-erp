@@ -1,0 +1,76 @@
+name: AM247 Website Service Management - Staging
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-website-service-staging.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  qa-and-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - name: Syntax and pricing calculation tests
+        run: |
+          set -euo pipefail
+          MOD=deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT
+          php -l "$MOD/files/app/Support/WebsiteServiceCatalog.php"
+          php -l "$MOD/files/app/Http/Controllers/Web/AdminWebsiteServiceController.php"
+          php -l "$MOD/files/database/migrations/2026_12_20_010000_create_am247_website_services_tables.php"
+          php "$MOD/verify_synthetic.php"
+          node --check "$MOD/website-services-client.js"
+          python3 -m py_compile "$MOD/install.py" "$MOD/audit.py"
+      - name: Prepare staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4; do
+            if timeout 18 ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 3
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Install and verify staging only
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM247_WEBSITE_SERVICE_MANAGEMENT"'
+          "${SCP[@]}" -r deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/. \
+            "$REMOTE:~/AM247_WEBSITE_SERVICE_MANAGEMENT/"
+          "${SSH[@]}" "$REMOTE" "python3 ~/AM247_WEBSITE_SERVICE_MANAGEMENT/install.py check '$ROOT' && \
+            python3 ~/AM247_WEBSITE_SERVICE_MANAGEMENT/install.py apply '$ROOT' && \
+            python3 ~/AM247_WEBSITE_SERVICE_MANAGEMENT/install.py verify '$ROOT'"
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519

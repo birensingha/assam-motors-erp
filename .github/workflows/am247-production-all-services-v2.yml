@@ -1,0 +1,74 @@
+name: AM247 Production Full Website Services UI and Booking
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-production-all-services-v2.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-production-control
+  cancel-in-progress: false
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static code checks
+        run: |
+          set -euo pipefail
+          MOD=deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT
+          python3 -m py_compile "$MOD/deploy_production_catalog_v2_ui.py"
+          node --check "$MOD/website-services-live.js"
+      - name: SSH setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4 5 6 7 8; do
+            if timeout 22 ssh-keyscan -T 18 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            echo "SSH host fingerprint check retry $i"
+            sleep $((i*2))
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Publish service cards and guarded booking price backend to assammotors.com
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM247_PROD_FULL_SERVICES"'
+          "${SCP[@]}" \
+            deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/deploy_production_catalog_v2_ui.py \
+            deployment/live-fixes/AM247_WEBSITE_SERVICE_MANAGEMENT/website-services-live.js \
+            "$REMOTE:~/AM247_PROD_FULL_SERVICES/"
+          "${SSH[@]}" "$REMOTE" "python3 ~/AM247_PROD_FULL_SERVICES/deploy_production_catalog_v2_ui.py check '$ROOT' && \
+            python3 ~/AM247_PROD_FULL_SERVICES/deploy_production_catalog_v2_ui.py apply '$ROOT' && \
+            python3 ~/AM247_PROD_FULL_SERVICES/deploy_production_catalog_v2_ui.py verify '$ROOT'"
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
+
+# Hostinger runtime is PHP-only; JS lint is performed on GitHub runner.

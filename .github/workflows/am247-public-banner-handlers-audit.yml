@@ -1,0 +1,26 @@
+name: AM247 Readonly Public Workshop Chip Handlers Audit
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-public-banner-handlers-audit.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect public JavaScript handlers
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          for uri in ('https://assammotors.com/script.js','https://assammotors.com/website-services-live.js?v=am247-erp-workshop-banner-v3'):
+            source=urllib.request.urlopen(uri,timeout=20).read().decode('utf8','replace').splitlines()
+            print('RESOURCE',uri,'LINES',len(source))
+            matches=[i for i,line in enumerate(source) if 'service-tag' in line or 'service-features' in line or 'renderWorkshopBanner' in line]
+            for i in matches[:35]:
+              print('MATCH',i+1)
+              for line in source[max(0,i-4):min(len(source),i+7)]:
+                if len(line)<=420: print(line)
+          PY

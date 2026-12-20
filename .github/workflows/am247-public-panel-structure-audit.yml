@@ -1,0 +1,30 @@
+name: AM247 Public Homepage Workshop Panel Structure Audit
+on:
+  push:
+    branches: [feature/am247-website-services-config-20261220]
+    paths: ['.github/workflows/am247-public-panel-structure-audit.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect public workshop panel markup only
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request,re
+          from html import unescape
+          req=urllib.request.Request('https://assammotors.com/?am247_panel_audit=1',headers={'User-Agent':'AssamMotors-CI-Audit/1.0'})
+          raw=urllib.request.urlopen(req,timeout=20).read().decode('utf-8','replace')
+          for term in ('service-pdi-row','Book Workshop Service','Repair & Replacement','General Service'):
+              pos=raw.find(term)
+              print('LOOKUP',term,'POSITION',pos)
+              if pos >= 0:
+                  snippet=raw[max(0,pos-250):min(len(raw),pos+3500)]
+                  snippet=re.sub(r'<script[^>]*>.*?</script>','[SCRIPT]',snippet,flags=re.I|re.S)
+                  snippet=re.sub(r'(?i)(api[_-]?key|secret|token|password|email)[^=<]{0,30}=[^&"\\s]+', '[REDACTED]',snippet)
+                  print('SNIPPET',term,unescape(snippet)[:3400])
+          print('AM247_PUBLIC_PANEL_READ_ONLY_AUDIT_COMPLETE')
+          PY
