@@ -16,6 +16,7 @@ view=root/'resources/views/payments/create.blade.php'
 service=root/'app/Services/StaffNewReferencePaymentService.php'
 src_service=pkg/'files/app/Services/StaffNewReferencePaymentService.php'
 src_js=pkg/'files/staff-new-reference.js'
+schema_check=pkg/'schema_preflight.php'
 back=root/'storage/app/am-backups/AM283_STAFF_NEW_REFERENCE_PAYMENT'
 manifest=back/'sha256.txt'
 marker='AM283_STAFF_NEW_REFERENCE_PAYMENT'
@@ -41,7 +42,7 @@ def require_one(src,needle,name):
 
 if root.name!='assam-erp-staging' or not (root/'artisan').is_file():
     raise SystemExit('AM283_STOP_NOT_ASSAM_STAGING')
-if not all(p.is_file() for p in (ctrl,view,src_service,src_js)):
+if not all(p.is_file() for p in (ctrl,view,src_service,src_js,schema_check)):
     raise SystemExit('AM283_STOP_MISSING_SOURCE_OR_STAGING_CONTROLLER')
 oldc=read(ctrl);oldv=read(view)
 if mode=='rollback':
@@ -120,10 +121,13 @@ file_put_contents($argv[3],$app->make('blade.compiler')->compileString(file_get_
 """)
     run(['php','-l',str(tctrl)])
     run(['php','-l',str(src_service)])
+    run(['php','-l',str(schema_check)])
+    run(['php',str(schema_check)])
     run(['php',str(compiler),str(root),str(candidate),str(compiled)])
     run(['php','-l',str(compiled)])
 print('AM283_PAYMENT_CONTROLLER_PHP_LINT=PASS')
 print('AM283_NEW_STAFF_SERVICE_PHP_LINT=PASS')
+print('AM283_STAFF_FINANCE_SCHEMA_READ_ONLY_PASS')
 print('AM283_PAYMENT_FORM_BLADE_COMPILE=PASS')
 print('AM283_VENDOR_CUSTOMER_HANDLERS_UNCHANGED=PASS')
 print('AM283_NO_FINANCIAL_POSTING_DURING_DEPLOY=PASS')
