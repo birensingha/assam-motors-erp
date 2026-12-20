@@ -11,7 +11,7 @@ foreach(['erp.payments.create','erp.payments.store','erp.payments.show','erp.pay
 }
 $service=file_get_contents(getcwd().'/app/Services/StaffNewReferencePaymentService.php');
 $view=file_get_contents(getcwd().'/resources/views/payments/create.blade.php');
-if(substr_count($view,'AM284_REQUEST_KEY_RECOVERY')!==1 ||
+if(substr_count($view,'AM284_REQUEST_KEY_RECOVERY')!==2 ||
    substr_count($view,'id="am284-new-payment-key"')!==1 ||
    substr_count($view,'id="am284-payment-request-recovery-script"')!==1 ||
    !str_contains($view,'name="request_key" data-no-autosave="1"') ||
