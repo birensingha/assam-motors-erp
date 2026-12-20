@@ -42,6 +42,7 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--root',required=True)
     ap.add_argument('--apply',action='store_true')
+    ap.add_argument('--emit-js',action='store_true')
     args=ap.parse_args()
     root=Path(args.root).expanduser().resolve()
     if root.name!='assam-erp-staging' or not (root/'artisan').is_file() or not (root/'vendor/autoload.php').is_file():
@@ -60,6 +61,20 @@ def main():
     if "variant.addEventListener('input',()=>variant.setCustomValidity(''))" not in old:
         raise RuntimeError('Existing variant custom validation reset missing')
     new=old.replace(OLD,NEW,1)
+    if args.emit_js:
+        # Emit the exact candidate script to GitHub's Node-enabled runner.
+        import re
+        i=new.index(MARKER)
+        openings=list(re.finditer(r'<script\b[^>]*>',new[:i],re.I))
+        ending=re.search(r'</script\s*>',new[i:],re.I)
+        if not openings or ending is None:
+            raise RuntimeError('Vehicle JS script markers not found')
+        snippet=new[openings[-1].end():i+ending.start()]
+        snippet=snippet.replace('(@json($vehicleCatalog))','([])')
+        if '@json(' in snippet:
+            raise RuntimeError('Unreplaced Blade JSON in emitted JS')
+        print(snippet)
+        return
 
     with tempfile.TemporaryDirectory(prefix='am-vehicle-fuel-preflight-') as tmp:
         td=Path(tmp)
@@ -89,8 +104,9 @@ def main():
             raise RuntimeError('Unreplaced dynamic Blade expression in JS preflight')
         js=td/'vehicle-dependent-dropdown.js'
         js.write_text(script,encoding='utf-8',errors='surrogateescape')
-        run(['node','--check',str(js)],root)
-        print('VEHICLE_DEPENDENT_DROPDOWN_JS_SYNTAX_OK')
+        # STAGING shared hosting has no Node. GitHub Actions validates this exact
+        # candidate through --emit-js and node --check before any STAGING apply.
+        print('VEHICLE_JS_CANDIDATE_EXTRACTED_FOR_RUNNER_SYNTAX_TEST')
         if "else if(clear==='fuel'){variant.value='';}" in new:
             raise RuntimeError('Fuel still clears variant')
         if 'yearRows.some(r=>norm(r.variant)===selectedVariant' not in new:
