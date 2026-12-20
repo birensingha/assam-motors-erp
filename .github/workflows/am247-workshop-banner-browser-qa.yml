@@ -26,3 +26,5 @@ jobs:
           name: am247-live-workshop-banner-qa
           path: am247-workshop-banner-v3*.png
           if-no-files-found: ignore
+
+# Gate on API-populated banner+booking options instead of initial static HTML.
