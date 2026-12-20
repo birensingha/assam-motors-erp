@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -40,7 +41,7 @@ final class AdminWebsiteServiceController extends Controller
             'category' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:4000'],
             'price_mode' => ['required', Rule::in(['fixed', 'quote'])],
-            'regular_price' => ['nullable', 'required_if:price_mode,fixed', 'regex:/^\d{1,7}(?:\.\d{1,2})?$/D', 'numeric', 'min:0', 'max:1000000'],
+            'regular_price' => ['exclude_if:price_mode,quote', 'required', 'regex:/^\d{1,7}(?:\.\d{1,2})?$/D', 'numeric', 'min:1', 'max:1000000'],
             'booking_enabled' => ['required', 'boolean'],
             'show_in_banner' => ['required', 'boolean'],
             'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
@@ -59,6 +60,16 @@ final class AdminWebsiteServiceController extends Controller
             $rules['revision'] = ['required', 'integer', 'min:1'];
         }
         $data = $request->validate($rules);
+        if ($data['price_mode'] === 'fixed') {
+            $regular = WebsiteServiceCatalog::decimalToHundredths((string) $data['regular_price']);
+            $discount = WebsiteServiceCatalog::decimalToHundredths((string) $data['discount_pct'], 100);
+            $payable = WebsiteServiceCatalog::payable($regular, $discount, (bool) $data['offer_enabled']);
+            if ($payable < 100) {
+                throw ValidationException::withMessages([
+                    'regular_price' => 'Final fixed booking price must be at least ₹1 after discount.',
+                ]);
+            }
+        }
         return [
             'name' => trim($data['name']),
             'category' => trim($data['category']),
