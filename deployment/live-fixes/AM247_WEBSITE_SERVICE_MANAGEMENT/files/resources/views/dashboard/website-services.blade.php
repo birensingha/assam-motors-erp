@@ -21,7 +21,7 @@
 </style>
 <div class="am247-wrap">
   <div class="am247-head">
-    <div><h1>Website Service Management</h1><p>Configuration → Manage website services, category, images, pricing or quotation, offers, order and online booking.</p></div>
+    <div><h1>Website Service Management</h1><p>Configuration → Manage all public website services, banner buttons, images, pricing, offers, sorting and bookings.</p></div>
     <a class="btn" href="{{ route('erp.configuration') }}">Back to Configuration</a>
   </div>
 
@@ -60,6 +60,7 @@
         <label>Offer <select name="offer_enabled"><option value="0">Disabled</option><option value="1">Enabled</option></select></label>
         <label>Website visibility <select name="is_visible"><option value="1">Visible after publish</option><option value="0">Hidden</option></select></label>
         <label>Allow Website Booking <select name="booking_enabled"><option value="1">Yes</option><option value="0">No — Show only</option></select></label>
+        <label>Show in Workshop Banner <select name="show_in_banner"><option value="1">Yes — show button</option><option value="0" selected>No — not featured</option></select></label>
         <label>Service Image (JPG/PNG/WEBP, max 2MB) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
         <label class="wide">Description <textarea name="description" rows="2" maxlength="4000">{{ old('description') }}</textarea></label>
       </div>
@@ -105,6 +106,7 @@
           <label>Offer <select name="offer_enabled"><option value="0" @selected(!$service->offer_enabled)>Disabled</option><option value="1" @selected($service->offer_enabled)>Enabled</option></select></label>
           <label>Website visibility <select name="is_visible"><option value="1" @selected($service->is_visible)>Visible</option><option value="0" @selected(!$service->is_visible)>Hidden</option></select></label>
           <label>Allow Website Booking <select name="booking_enabled"><option value="1" @selected($service->booking_enabled)>Yes</option><option value="0" @selected(!$service->booking_enabled)>No — Show only</option></select></label>
+          <label>Show in Workshop Banner <select name="show_in_banner"><option value="1" @selected($service->show_in_banner)>Yes — display in blue panel</option><option value="0" @selected(!$service->show_in_banner)>No — keep in website service cards only</option></select></label>
           <label>Service Image (JPG/PNG/WEBP, max 2MB) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
           @if($service->image_path)
             <div><img src="{{ $service->image_path }}" alt="Service image for {{ $service->name }}" style="width:130px;height:75px;object-fit:cover;border-radius:7px;border:1px solid #ddd">
