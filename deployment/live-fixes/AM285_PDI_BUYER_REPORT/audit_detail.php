@@ -24,7 +24,7 @@ foreach(glob($base.'/resources/views/**/*.blade.php')?:[] as $p) {
  if(str_contains($t,'Edit Inspection Report') && str_contains($t,'Back to Diagnosis')){
    echo 'REPORT_VIEW '.substr($p,strlen($base)+1)."\n";
    $ls=explode("\n",$t);
-   foreach($ls as $i=>$line){if(preg_match('/Edit Inspection Report|Back to Diagnosis|@extends|@section|inspectionReport|report|class=|@foreach|<style|</style>/i',$line)) {
+   foreach($ls as $i=>$line){if(preg_match('/Edit Inspection Report|Back to Diagnosis|@extends|@section|inspectionReport|report|class=|@foreach|<style|<\\/style>/i',$line)) {
     if($i<250)echo 'V'.($i+1).' '.substr(trim($line),0,340)."\n";
    }}
  }
