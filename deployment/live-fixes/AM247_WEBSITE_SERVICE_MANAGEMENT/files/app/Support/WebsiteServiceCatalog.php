@@ -67,6 +67,11 @@ final class WebsiteServiceCatalog
             ->get();
 
         foreach ($rows as $row) {
+            // Fail closed: a legacy invalid fixed-price record must not crash all
+            // website services or advertise a ₹0 booking.
+            if ($row->price_mode === 'fixed' && (int) $row->regular_paise < 100) {
+                continue;
+            }
             $regular = (int) $row->regular_paise;
             $bps = (int) $row->discount_bps;
             $offer = (bool) $row->offer_enabled;
