@@ -11,7 +11,9 @@ try {
   if(!resp || resp.status()>=400)throw new Error('Home HTTP '+resp?.status());
   await page.waitForFunction(()=>{
     const tags=document.querySelectorAll('.service-banner .service-features .service-tag');
-    return tags.length===5 && [...tags].some(x=>x.dataset.service==='Repair & Replacement');
+    return tags.length===5 &&
+      [...tags].some(x=>x.dataset.service==='Repair & Replacement' && x.hasAttribute('aria-pressed')) &&
+      !!document.querySelector('#bService option[data-website-service-key="repair-replacement"]');
   },{timeout:30000});
   const values=await page.locator('.service-banner .service-features .service-tag').evaluateAll(
     els=>els.map(x=>x.dataset.service));
