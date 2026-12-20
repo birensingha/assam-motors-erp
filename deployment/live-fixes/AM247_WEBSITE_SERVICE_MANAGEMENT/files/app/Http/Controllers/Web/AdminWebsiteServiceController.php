@@ -42,6 +42,7 @@ final class AdminWebsiteServiceController extends Controller
             'price_mode' => ['required', Rule::in(['fixed', 'quote'])],
             'regular_price' => ['nullable', 'required_if:price_mode,fixed', 'regex:/^\d{1,7}(?:\.\d{1,2})?$/D', 'numeric', 'min:0', 'max:1000000'],
             'booking_enabled' => ['required', 'boolean'],
+            'show_in_banner' => ['required', 'boolean'],
             'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_image' => ['nullable', 'boolean'],
             'discount_pct' => ['required', 'regex:/^\d{1,2}(?:\.\d{1,2})?$/D', 'numeric', 'min:0', 'max:99.99'],
@@ -66,6 +67,7 @@ final class AdminWebsiteServiceController extends Controller
                 ? 0 : WebsiteServiceCatalog::decimalToHundredths((string) $data['regular_price']), 
             'price_mode' => $data['price_mode'],
             'booking_enabled' => (bool) $data['booking_enabled'],
+            'show_in_banner' => (bool) $data['show_in_banner'],
             'discount_bps' => $data['price_mode'] === 'quote'
                 ? 0 : WebsiteServiceCatalog::decimalToHundredths((string) $data['discount_pct'], 100),
             'offer_enabled' => $data['price_mode'] === 'fixed' && (bool) $data['offer_enabled'],
