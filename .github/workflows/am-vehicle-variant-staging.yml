@@ -2,7 +2,9 @@ name: Fix Vehicle Variant Reset on Fuel Change - STAGING
 on:
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/am-vehicle-variant-staging.yml']
+    paths:
+      - '.github/workflows/am-vehicle-variant-staging.yml'
+      - 'deployment/live-fixes/AM_VEHICLE_VARIANT_FUEL_PRESERVE_20261220/apply.py'
 permissions: {contents: read}
 concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
 jobs:
