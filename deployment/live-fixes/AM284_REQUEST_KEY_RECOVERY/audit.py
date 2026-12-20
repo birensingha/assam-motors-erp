@@ -10,6 +10,7 @@ if root.name!='assam-erp-staging' or not (root/'artisan').is_file():
 files=[
  root/'resources/views/payments/create.blade.php',
  root/'public/js/payment-voucher.js',
+ root/'public/js/am254-global-form-autosave.js',
  root/'app/Services/StaffNewReferencePaymentService.php',
  root/'app/Http/Controllers/Web/AdminExpensePaymentPageController.php',
 ]
