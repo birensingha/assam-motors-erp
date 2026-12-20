@@ -29,4 +29,23 @@ for p in files:
   line=lines[i].rstrip()
   if re.search(r'\b(password|secret|smtp|auth[_-]?token|private.key)\b',line,re.I):continue
   print(f'L{i+1} {line[:350]}')
+
+# Find shared browser-draft helper and UUID restore behavior, limited scope.
+lookfor=['Unsaved browser draft','Restore Draft','Discard Draft','request_key','draft:payment','payment-form']
+for subdir in [root/'resources/views',root/'public/js']:
+ if not subdir.exists():continue
+ results=[]
+ for p in subdir.rglob('*'):
+  if not p.is_file() or p.suffix not in ('.php','.js'):continue
+  if p.stat().st_size>700000:continue
+  t=p.read_text('utf8',errors='replace')
+  matches=[(i,l) for i,l in enumerate(t.splitlines(),1) if any(s.lower() in l.lower() for s in lookfor)]
+  if any(any(needle.lower() in line.lower() for needle in ['Unsaved browser draft','Restore Draft','Discard Draft']) for _,line in matches):
+   results.append((p,matches))
+ for p,matches in results[:14]:
+  print('DRAFT_HELPER',p.relative_to(root))
+  for num,line in matches[:120]:
+   if not re.search(r'password|secret|auth[_-]?token|private.key',line,re.I):
+    print(f'D{num} {line.strip()[:340]}')
+
 print("AM284_PAYMENT_KEY_SOURCE_AUDIT_NO_FINANCIAL_WRITES")
