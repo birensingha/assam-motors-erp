@@ -77,8 +77,8 @@ def main():
         i=new.index(MARKER)
         # Blade scripts may have type/nonce attributes, and inline scripts can be wrapped.
         import re
-        openings=list(re.finditer(r'<script\\b[^>]*>',new[:i],re.I))
-        ending=re.search(r'</script\\s*>',new[i:],re.I)
+        openings=list(re.finditer(r'<script\b[^>]*>',new[:i],re.I))
+        ending=re.search(r'</script\s*>',new[i:],re.I)
         if not openings or ending is None:
             raise RuntimeError('Vehicle JS script markers not found')
         begin=openings[-1].end()
