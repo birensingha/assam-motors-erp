@@ -82,7 +82,7 @@ newview=current_view.replace(form,recovery_ui+form,1)
 # Exclude internal payment UUID from browser draft auto-save and restore.
 newview=newview.replace(hidden,hidden.replace('name="request_key"','name="request_key" data-no-autosave="1"'),1)
 newview=newview.replace(end,'<script id="am284-payment-request-recovery-script">\n'+read(js)+'\n</script>\n'+end,1)
-if newview.count(marker)!=1 or newview.count('data-no-autosave="1"')<1:
+if newview.count(marker)!=2 or newview.count('data-no-autosave="1"')<1:
     raise SystemExit('AM284_STOP_PATCH_INTEGRITY')
 if newview.count('id="p133-save"')!=current_view.count('id="p133-save"') or newview.count('@csrf')!=current_view.count('@csrf'):
     raise SystemExit('AM284_STOP_ORIGINAL_PAYMENT_FORM_CHANGED')
