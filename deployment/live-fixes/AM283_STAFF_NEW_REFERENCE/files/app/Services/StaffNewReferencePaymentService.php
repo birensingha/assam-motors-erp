@@ -85,11 +85,29 @@ final class StaffNewReferencePaymentService
             $existing=DB::table('workshop_payment_vouchers')
                 ->where('request_key',$data['request_key'])->first();
             if($existing) {
-                if ((string)$existing->source_type!==self::VOUCHER_TYPE ||
-                    (string)$existing->payee_type!=='STAFF' ||
-                    (int)$existing->staff_id!==$staffId ||
-                    (int)round((float)$existing->amount*100)!==$amount) {
-                    $this->invalid('request_key','This request key belongs to another payment. Reload the form.');
+                // AM284_REQUEST_KEY_RECOVERY: preserve idempotence for an EXACT
+                // network retry. Never treat a different date, note, account or
+                // payment method with a reused browser UUID as the same voucher.
+                $same= (string)$existing->source_type===self::VOUCHER_TYPE &&
+                    (string)$existing->payee_type==='STAFF' &&
+                    (string)$existing->record_status==='ACTIVE' &&
+                    (int)$existing->staff_id===$staffId &&
+                    (int)round((float)$existing->amount*100)===$amount &&
+                    (string)$existing->payment_date===(string)$data['payment_date'] &&
+                    (string)$existing->payment_mode===(string)$data['payment_mode'] &&
+                    trim((string)$existing->account_name)===trim((string)$data['account_name']) &&
+                    trim((string)($existing->reference_no??''))===trim((string)($data['reference_no']??'')) &&
+                    trim((string)($existing->notes??''))===trim((string)$data['notes']);
+                $linked=$same ? DB::table('workshop_staff_finance_journals')
+                    ->where('id',$existing->source_id)
+                    ->where('staff_id',$staffId)
+                    ->where('entry_type',self::JOURNAL_TYPE)->exists() : false;
+                if (!$same || !$linked) {
+                    $number=trim((string)($existing->voucher_no??'')) ?: ('#'.$existing->id);
+                    $this->invalid('request_key',
+                        'Request ID already used by '.$number.'. Check Payment Register first. '
+                        .'If this is a separate new payment, explicitly generate a fresh Request ID. '
+                        .'No new voucher was posted.');
                 }
                 return (int)$existing->id;
             }
