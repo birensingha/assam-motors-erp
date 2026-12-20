@@ -1,0 +1,77 @@
+name: Fix Vehicle Variant Reset on Fuel Change - STAGING
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/am-vehicle-variant-staging.yml'
+      - 'deployment/live-fixes/AM_VEHICLE_VARIANT_FUEL_PRESERVE_20261220/apply.py'
+permissions: {contents: read}
+concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
+jobs:
+  staging-fix:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/vehicle-variant-preserve-on-fuel-20261220'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer syntax check
+        run: python3 -m py_compile deployment/live-fixes/AM_VEHICLE_VARIANT_FUEL_PRESERVE_20261220/apply.py
+      - name: Preflight and backup-safe STAGING fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/amvehicle
+            chmod 600 ~/.ssh/amvehicle
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -i ~/.ssh/amvehicle -p "$PORT")
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=25 -o StrictHostKeyChecking=accept-new -p "$PORT")
+          fi
+          PATCH=deployment/live-fixes/AM_VEHICLE_VARIANT_FUEL_PRESERVE_20261220/apply.py
+          echo '=== VALIDATE EXACT CANDIDATE JAVASCRIPT ON GITHUB RUNNER ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --emit-js' < "$PATCH" > "$RUNNER_TEMP/am-vehicle-variant-candidate.js"
+          node --check "$RUNNER_TEMP/am-vehicle-variant-candidate.js"
+          echo 'VEHICLE_VARIANT_BROWSER_JS_SYNTAX_OK'
+          echo '=== SOURCE, BLADE, PHP AND JS PREFLIGHT / READ ONLY ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging"' < "$PATCH"
+          echo '=== BACKUP-SAFE STAGING DEPLOYMENT ==='
+          "${SSH[@]}" "$USERNAME@$HOST" \
+            'python3 - --root "$HOME/domains/assammotors.com/assam-erp-staging" --apply' < "$PATCH"
+          echo '=== VERIFY STAGING SOURCE ONLY ==='
+          "${SSH[@]}" "$USERNAME@$HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/domains/assammotors.com/assam-erp-staging"
+          grep -Fq AM_VEHICLE_VARIANT_FUEL_PRESERVE_20261220 resources/views/admin/native/customer-detail.blade.php
+          if grep -Fq "else if(clear==='fuel'){variant.value='';}" resources/views/admin/native/customer-detail.blade.php; then
+            echo 'OLD_VARIANT_RESET_STILL_PRESENT'
+            exit 1
+          fi
+          php artisan route:list --json | php -r '
+           $r=json_decode(stream_get_contents(STDIN),true);$ok=false;
+           foreach((array)$r as $route){
+             $name=(string)($route["name"]??"");
+             if(str_contains($name,"erp.customers.show") || str_contains($name,"erp.customer.detail")){
+                echo "VEHICLE_CUSTOMER_ROUTE ".($route["uri"]??"")." ".$name."\n";$ok=true;
+             }
+           }
+           if(!$ok)exit(2);
+          '
+          echo 'VEHICLE_VARIANT_STAGING_SOURCE_VERIFIED'
+          REMOTE
+      - if: always()
+        run: rm -f ~/.ssh/amvehicle
