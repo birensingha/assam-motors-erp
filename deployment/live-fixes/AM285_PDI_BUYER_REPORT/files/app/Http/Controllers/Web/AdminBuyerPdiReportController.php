@@ -294,11 +294,12 @@ final class AdminBuyerPdiReportController extends Controller
         $this->assertAdmin($request);
         $card=$this->job($job);
         $revision=$request->query('revision');
-        $q=DB::table('am285_buyer_reports')->where('job_card_id',$job)
-            ->where('status','APPROVED');
+        // AM285_PRINT_UI_V2: Admin may print a clearly watermarked draft preview;
+        // only APPROVED revisions are customer-ready and remain locked snapshots.
+        $q=DB::table('am285_buyer_reports')->where('job_card_id',$job);
         if($revision!==null)$q->where('revision',(int)$revision);
         $report=$q->orderByDesc('revision')->first();
-        abort_unless($report,404,'No approved Buyer PDI report for this job.');
+        abort_unless($report,404,'Save the Buyer PDI valuation draft before printing.');
         return view('buyer-pdi.report',$this->data($card,$report,true));
     }
 }
