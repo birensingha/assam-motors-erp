@@ -307,6 +307,9 @@ final class AdminBuyerPdiReportController extends Controller
                 throw ValidationException::withMessages(['revision'=>'A current draft must be saved before approval.']);
             }
             $rows=$this->snapshot($card);
+            if (($r->road_test_status??'NOT_TESTED')==='NOT_TESTED') {
+                throw ValidationException::withMessages(['road_test_status'=>'Complete and record the overall Road Test result before approval.']);
+            }
             $powertrain=$this->powertrainValues($r);
             $transmission=strtoupper(trim((string)($r->transmission_type??'')));
             if(!in_array($transmission,self::TRANSMISSIONS,true)){
