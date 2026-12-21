@@ -9,12 +9,16 @@ return new class extends Migration {
     public function up(): void
     {
         if (!Schema::hasTable('am285_buyer_reports')) return;
-        Schema::table('am285_buyer_reports', function (Blueprint $t) {
-            if (!Schema::hasColumn('am285_buyer_reports','transmission_type')) {
+        $needsTransmission=!Schema::hasColumn('am285_buyer_reports','transmission_type');
+        $needsChecks=!Schema::hasColumn('am285_buyer_reports','powertrain_checks_json');
+        if (!$needsTransmission && !$needsChecks) return;
+        Schema::table('am285_buyer_reports', function (Blueprint $t) use ($needsTransmission,$needsChecks) {
+            if ($needsTransmission) {
                 $t->string('transmission_type',20)->nullable()->after('buyer_verdict');
             }
-            if (!Schema::hasColumn('am285_buyer_reports','powertrain_checks_json')) {
-                $t->longText('powertrain_checks_json')->nullable()->after('transmission_type');
+            if ($needsChecks) {
+                $after=$needsTransmission?'transmission_type':'buyer_verdict';
+                $t->longText('powertrain_checks_json')->nullable()->after($after);
             }
         });
     }
