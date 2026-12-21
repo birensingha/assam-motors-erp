@@ -276,6 +276,7 @@
       <input type="number" name="{{ $name }}" min="0" max="999999999" step=".01" value="{{ old($name,$report->{$name}??'') }}" inputmode="decimal">
     </label>
    @endforeach
+   <p class="am285-tip am285-field wide" style="margin:0">Approved Min/Max automatically fills as Comparable Market Low/High minus Estimated Repairs. Admin may edit the final range.</p>
    <label class="am285-field">Inspecting Expert
     <input name="inspector_name" maxlength="160" value="{{ old('inspector_name',$report->inspector_name??'') }}" placeholder="Inspected by">
    </label>
@@ -317,5 +318,33 @@
   </form>
  </div>
  @endif
+ {{-- AM285_AUTO_APPROVED_RANGE_V1 --}}
+ <script>
+ (() => {
+   const form=document.querySelector('form[action*="/buyer-pdi/save"]');
+   if(!form)return;
+   const marketLow=form.querySelector('[name="market_low"]');
+   const marketHigh=form.querySelector('[name="market_high"]');
+   const repairs=form.querySelector('[name="repair_estimate"]');
+   const approvedLow=form.querySelector('[name="approved_low"]');
+   const approvedHigh=form.querySelector('[name="approved_high"]');
+   if(!marketLow||!marketHigh||!repairs||!approvedLow||!approvedHigh)return;
+   const amount=(value)=>{
+     const n=Number(value);
+     if(!Number.isFinite(n))return '';
+     return Number.isInteger(n)?String(n):n.toFixed(2);
+   };
+   const recalculate=(overwrite)=>{
+     if(marketLow.value!==''&&repairs.value!==''&&(overwrite||approvedLow.value==='')){
+       approvedLow.value=amount(Math.max(0,Number(marketLow.value)-Number(repairs.value)));
+     }
+     if(marketHigh.value!==''&&repairs.value!==''&&(overwrite||approvedHigh.value==='')){
+       approvedHigh.value=amount(Math.max(0,Number(marketHigh.value)-Number(repairs.value)));
+     }
+   };
+   [marketLow,marketHigh,repairs].forEach(input=>input.addEventListener('input',()=>recalculate(true)));
+   recalculate(false);
+ })();
+ </script>
 </div>
 @endsection
