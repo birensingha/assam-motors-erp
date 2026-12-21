@@ -54,6 +54,26 @@
 .am285-valuation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .am285-valuation>div{background:#f4f9fc;border:1px solid #d1e3ef;border-radius:8px;padding:13px}
 .am285-valuation strong{font-size:21px;color:#133d62;display:block;margin-top:6px}
+/* AM285_VEHICLE_HEALTH_VISUAL_V1 */
+.am285-vehicle-health{--health:#657b8d;--health-soft:#edf2f6;display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:18px;align-items:center;background:linear-gradient(135deg,#f8fbfd,var(--health-soft));border:1px solid #d6e3ec;border-left:6px solid var(--health);border-radius:11px;padding:15px 18px;margin:8px 0 12px}
+.am285-vehicle-health.good{--health:#11845e;--health-soft:#e8f7f1}
+.am285-vehicle-health.fair{--health:#b87908;--health-soft:#fff5dd}
+.am285-vehicle-health.poor{--health:#c83a3a;--health-soft:#fff0f0}
+.am285-car-visual{min-width:0;color:var(--health)}
+.am285-car-visual svg{display:block;width:100%;height:auto;max-height:165px}
+.am285-car-label{font-size:11px;color:#536d80;font-weight:750;text-align:center;margin-top:3px}
+.am285-health-summary{text-align:center}
+.am285-health-ring{width:112px;height:112px;margin:auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--health) calc(var(--score)*1%),#dce6ed 0);position:relative}
+.am285-health-ring:before{content:"";position:absolute;inset:10px;border-radius:50%;background:#fff}
+.am285-health-ring strong{position:relative;z-index:1;font-size:27px;color:var(--health);line-height:1}
+.am285-health-caption{font-size:10px;font-weight:850;color:#526c80;text-transform:uppercase;letter-spacing:.06em;margin-top:7px}
+.am285-health-legend{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:9px;font-size:9px;font-weight:800;color:#536a7d}
+.am285-health-legend span{display:inline-flex;align-items:center;gap:4px}
+.am285-health-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.am285-health-legend .g{background:#11845e}.am285-health-legend .a{background:#b87908}.am285-health-legend .r{background:#c83a3a}
+.am285-score.good{color:#11845e}.am285-score.fair{color:#b87908}.am285-score.poor{color:#c83a3a}
+.am285-bar.good>i{background:#11845e}.am285-bar.fair>i{background:#b87908}.am285-bar.poor>i{background:#c83a3a}
+@media(max-width:680px){.am285-vehicle-health{grid-template-columns:1fr}.am285-health-summary{display:grid;place-items:center}.am285-health-ring{width:102px;height:102px}}
 @media(max-width:680px){.am285-grid,.am285-fieldgrid{grid-template-columns:1fr 1fr}.am285-field.wide{grid-column:span 2}.am285-brand h2{font-size:15px}.am285-head h1{font-size:20px}.am285-valuation{grid-template-columns:1fr}}
 @media print{
  @page{size:A4 portrait;margin:11mm 12mm}
@@ -139,12 +159,36 @@
   </div>
 
   <div class="am285-section">Condition at a Glance</div>
+  @php
+   $am285Score=$stats['score'];
+   $am285Tone=$am285Score===null?'neutral':($am285Score>=80?'good':($am285Score>=60?'fair':'poor'));
+  @endphp
+  {{-- AM285_VEHICLE_HEALTH_VISUAL_V1: print-safe vector; not a vehicle photograph. --}}
+  <div class="am285-vehicle-health {{ $am285Tone }}">
+   <div class="am285-car-visual">
+    <svg viewBox="0 0 720 250" role="img" aria-label="Vehicle condition vector">
+     <path d="M79 164c13-35 37-53 78-60l94-16 75-62c15-12 32-17 51-17h103c24 0 44 8 61 25l55 55 57 14c29 7 47 29 47 58v18H79z" fill="currentColor" opacity=".18"/>
+     <path d="M82 164c12-34 38-52 78-59l91-15 76-63c14-12 31-17 50-17h103c25 0 43 8 61 25l55 55 55 13c30 7 48 28 48 58v18H81" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"/>
+     <path d="M271 87l69-55c10-8 23-12 37-12h43v67zM441 20h36c19 0 32 6 45 19l46 48H441z" fill="#fff" stroke="currentColor" stroke-width="6" opacity=".92"/>
+     <path d="M422 21v67M255 90h335M116 151h65M605 133h47" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+     <circle cx="205" cy="177" r="43" fill="#203446" stroke="#fff" stroke-width="8"/><circle cx="205" cy="177" r="17" fill="#b9c9d5"/>
+     <circle cx="570" cy="177" r="43" fill="#203446" stroke="#fff" stroke-width="8"/><circle cx="570" cy="177" r="17" fill="#b9c9d5"/>
+     <path d="M53 222h620" stroke="#b7c8d5" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <div class="am285-car-label">{{ trim(($card->vehicle_make??'').' '.($card->vehicle_model??'')) ?: 'Inspected Vehicle' }} · {{ $card->vehicle_reg_no ?: 'Registration not recorded' }}</div>
+   </div>
+   <div class="am285-health-summary">
+    <div class="am285-health-ring" style="--score:{{ $am285Score??0 }}"><strong>{{ $am285Score===null?'—':$am285Score.'%' }}</strong></div>
+    <div class="am285-health-caption">Observed Vehicle Health</div>
+    <div class="am285-health-legend"><span><i class="g"></i>80–100 Green</span><span><i class="a"></i>60–79 Amber</span><span><i class="r"></i>Below 60 Red</span></div>
+   </div>
+  </div>
   <div class="am285-grid">
    <div class="am285-metric">
     <label>Observed Checklist Score</label>
     @if($stats['score']!==null)
-      <div class="am285-score">{{ $stats['score'] }}<span style="font-size:17px">%</span></div>
-      <div class="am285-bar"><i style="width:{{ $stats['score'] }}%"></i></div>
+      <div class="am285-score {{ $am285Tone }}">{{ $stats['score'] }}<span style="font-size:17px">%</span></div>
+      <div class="am285-bar {{ $am285Tone }}"><i style="width:{{ $stats['score'] }}%"></i></div>
     @else <strong>Not assessed</strong> @endif
     <small>{{ $stats['count'] }} of {{ $stats['total'] }} points scored · Not a resale valuation</small>
    </div>
