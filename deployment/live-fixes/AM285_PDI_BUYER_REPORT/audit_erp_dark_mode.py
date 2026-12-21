@@ -53,4 +53,20 @@ for rel, n, line in matches[:500]:
     print(f"MATCH {rel}:{n} {line}")
 if len(matches) > 500:
     print("DARK_AUDIT_TRUNCATED=" + str(len(matches) - 500))
+
+for relname, limit in [
+    ("resources/views/layouts/erp.blade.php", 330),
+    ("resources/views/layouts/erp-shell-fix50.blade.php", 240),
+]:
+    path = root / relname
+    print("DETAIL_BEGIN " + relname)
+    if path.is_file():
+        for n, line in enumerate(path.read_text("utf-8", errors="replace").splitlines(), 1):
+            if n > limit:
+                break
+            print(f"DETAIL {relname}:{n} {line}")
+    else:
+        print("DETAIL_MISSING " + relname)
+    print("DETAIL_END " + relname)
+
 print("DARK_AUDIT_READ_ONLY_COMPLETE")
