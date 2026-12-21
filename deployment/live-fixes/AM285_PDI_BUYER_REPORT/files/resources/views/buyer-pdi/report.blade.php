@@ -80,6 +80,7 @@
    <p class="am285-sub">WORKSHOP ERP / Vehicle Inspection / Buyer Health Report · {{ $card->job_no }}</p>
   </div>
   <div class="am285-actions">
+   {{-- AM285_PRINT_UI_V2: branded report preview and direct browser print. --}}
    @if($print)
     <button type="button" class="am285-btn primary" onclick="window.print()">🖨 Print Now / Save PDF</button>
     <a class="am285-btn" href="{{ route('erp.buyer-pdi.show',$card->id) }}">← Back to Buyer PDI</a>
