@@ -17,6 +17,62 @@ use Illuminate\View\View;
  */
 final class AdminBuyerPdiReportController extends Controller
 {
+    /** AM285_POWERTRAIN_PDI_V1 — Buyer PDI-only checks; original inspection rows stay untouched. */
+    private const POWERTRAIN_CHECKS=[
+        'pickup_response'=>['Engine Pickup / Throttle Response','ALL'],
+        'acceleration_load'=>['Acceleration Under Load','ALL'],
+        'power_loss_hesitation'=>['Power Loss / Hesitation / Misfire','ALL'],
+        'engine_idle_vibration'=>['Engine Idle / Abnormal Vibration','ALL'],
+        'gear_engagement'=>['Gear Engagement','ALL'],
+        'shift_quality'=>['Gear Shift Quality / Smoothness','ALL'],
+        'gearbox_noise'=>['Gearbox / Transmission Noise','ALL'],
+        'transmission_leak_mount'=>['Transmission Leakage / Mounting','ALL'],
+        'reverse_operation'=>['Reverse Gear Operation','ALL'],
+        'clutch_pedal_bite'=>['Clutch Pedal / Free Play / Bite Point','MANUAL'],
+        'clutch_slip_judder'=>['Clutch Slip / Judder / Abnormal Noise','MANUAL'],
+        'automatic_drive_reverse_delay'=>['Automatic D/R Engagement Delay','AUTO'],
+        'automatic_shift_jerk_slip'=>['Automatic Shift Jerk / Slipping','AUTO'],
+        'kickdown_creep_response'=>['Kick-down / Creep Response','AUTO'],
+    ];
+    private const TRANSMISSIONS=['MANUAL','AUTOMATIC','CVT','AMT','DCT_DSG','OTHER'];
+
+    private function powertrainValues($report): array
+    {
+        $decoded=$report && !empty($report->powertrain_checks_json)
+            ? json_decode((string)$report->powertrain_checks_json,true) : [];
+        if(!is_array($decoded))$decoded=[];
+        $out=[];
+        foreach(self::POWERTRAIN_CHECKS as $key=>$meta) {
+            $row=is_array($decoded[$key]??null)?$decoded[$key]:[];
+            $status=strtoupper(trim((string)($row['status']??'NOT_TESTED')));
+            if(!in_array($status,['NOT_TESTED','GOOD','FAIR','POOR','NOT_APPLICABLE'],true))$status='NOT_TESTED';
+            $out[$key]=['status'=>$status,'note'=>trim((string)($row['note']??''))];
+        }
+        return $out;
+    }
+
+    private function powertrainRows($report): array
+    {
+        if(!$report)return [];
+        $rows=[];
+        foreach($this->powertrainValues($report) as $key=>$value) {
+            if($value['status']==='NOT_APPLICABLE')continue;
+            $rows[]=['item'=>self::POWERTRAIN_CHECKS[$key][0],
+                'status'=>strtolower($value['status']),'remarks'=>$value['note'],
+                'category'=>'Powertrain & Road Test'];
+        }
+        return $rows;
+    }
+
+    private function requiredPowertrainKeys(string $transmission): array
+    {
+        $keys=[];
+        foreach(self::POWERTRAIN_CHECKS as $key=>$meta) {
+            if($meta[1]==='ALL' || ($meta[1]==='MANUAL' && $transmission==='MANUAL')
+               || ($meta[1]==='AUTO' && in_array($transmission,['AUTOMATIC','CVT','AMT','DCT_DSG'],true)))$keys[]=$key;
+        }
+        return $keys;
+    }
     private function assertAdmin(Request $request): void
     {
         // Route is additionally inside existing auth:web + EnsureErpAdmin group.
@@ -85,7 +141,7 @@ final class AdminBuyerPdiReportController extends Controller
     {
         $categories=[];
         foreach($rows as $row) {
-            $name=$this->category($row['item']);
+            $name=(string)($row['category']??$this->category($row['item']));
             if(!isset($categories[$name]))$categories[$name]=[];
             $categories[$name][]=$row;
         }
@@ -117,13 +173,18 @@ final class AdminBuyerPdiReportController extends Controller
         $snapshot=$report && $report->status==='APPROVED' && $report->inspection_snapshot
             ? json_decode($report->inspection_snapshot,true) : $this->snapshot($card);
         if(!is_array($snapshot))$snapshot=[];
-        $stats=$this->score($snapshot);
+        $powertrainRows=$this->powertrainRows($report);
+        $combinedRows=array_merge($snapshot,$powertrainRows);
+        $stats=$this->score($combinedRows);
         $allDefects=$this->issueWarnings((int)$card->id);
-        // Signed report must use the inspection data frozen at approval.
+        // Signed report uses frozen original inspection plus the locked report's powertrain JSON.
         $approved=$report && $report->status==='APPROVED';
         return [
-            'card'=>$card,'report'=>$report,'rows'=>$snapshot,'stats'=>$stats,
-            'categories'=>$this->categories($snapshot),
+            'card'=>$card,'report'=>$report,'rows'=>$combinedRows,'stats'=>$stats,
+            'categories'=>$this->categories($combinedRows),
+            'powertrainChecks'=>self::POWERTRAIN_CHECKS,
+            'powertrainValues'=>$this->powertrainValues($report),
+            'transmissionTypes'=>self::TRANSMISSIONS,
             'defects'=>$allDefects,
             'print'=>$print,'approved'=>$approved,
             'canEdit'=>!$print && (!$report || !$approved),
@@ -147,6 +208,10 @@ final class AdminBuyerPdiReportController extends Controller
           'documents_status'=>['required','in:NOT_VERIFIED,VERIFIED,DISCREPANCY'],
           'road_test_status'=>['required','in:NOT_TESTED,NO_CONCERN_OBSERVED,CONCERN_OBSERVED'],
           'buyer_verdict'=>['required','in:REVIEW_REQUIRED,CONSIDER,NEGOTIATE,AVOID'],
+          'transmission_type'=>['required','in:MANUAL,AUTOMATIC,CVT,AMT,DCT_DSG,OTHER'],
+          'powertrain'=>['required','array'],
+          'powertrain.*.status'=>['required','in:NOT_TESTED,GOOD,FAIR,POOR,NOT_APPLICABLE'],
+          'powertrain.*.note'=>['nullable','string','max:500'],
           'market_low'=>['nullable','numeric','gte:0','max:999999999'],
           'market_high'=>['nullable','numeric','gte:market_low','max:999999999'],
           'repair_estimate'=>['nullable','numeric','gte:0','max:999999999'],
@@ -181,6 +246,12 @@ final class AdminBuyerPdiReportController extends Controller
             $marketLow=isset($input['market_low']) ? (float)$input['market_low'] : null;
             $marketHigh=isset($input['market_high']) ? (float)$input['market_high'] : null;
             $repair=isset($input['repair_estimate']) ? (float)$input['repair_estimate'] : null;
+            $powertrain=[];
+            foreach(self::POWERTRAIN_CHECKS as $key=>$meta) {
+                $row=$input['powertrain'][$key]??null;
+                if(!is_array($row))throw ValidationException::withMessages(['powertrain'=>'Complete every Powertrain & Road Test row.']);
+                $powertrain[$key]=['status'=>(string)$row['status'],'note'=>trim((string)($row['note']??''))];
+            }
             // AM285_AUTO_APPROVED_RANGE_V1: default final range to comparable
             // market range less estimated repairs; Admin may still override it.
             $indicativeLow=is_null($marketLow)||is_null($repair) ? null : max(0,$marketLow-$repair);
@@ -194,6 +265,8 @@ final class AdminBuyerPdiReportController extends Controller
                 'documents_status'=>$input['documents_status'],
                 'road_test_status'=>$input['road_test_status'],
                 'buyer_verdict'=>$input['buyer_verdict'],
+                'transmission_type'=>$input['transmission_type'],
+                'powertrain_checks_json'=>json_encode($powertrain,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),
                 'market_low'=>$marketLow,
                 'market_high'=>$marketHigh,
                 'repair_estimate'=>$repair,
@@ -218,7 +291,7 @@ final class AdminBuyerPdiReportController extends Controller
             }
         },3);
         return redirect()->route('erp.buyer-pdi.show',$job)
-            ->with('success','Buyer PDI valuation draft saved. Approval is required before printing.');
+            ->with('success','Buyer PDI valuation and Powertrain/Road Test findings saved. Approval is required before customer-ready printing.');
     }
 
     public function approve(Request $request,int $job)
@@ -234,14 +307,29 @@ final class AdminBuyerPdiReportController extends Controller
                 throw ValidationException::withMessages(['revision'=>'A current draft must be saved before approval.']);
             }
             $rows=$this->snapshot($card);
-            $stats=$this->score($rows);
+            $powertrain=$this->powertrainValues($r);
+            $transmission=strtoupper(trim((string)($r->transmission_type??'')));
+            if(!in_array($transmission,self::TRANSMISSIONS,true)){
+                throw ValidationException::withMessages(['transmission_type'=>'Select the vehicle transmission type before approval.']);
+            }
+            foreach($this->requiredPowertrainKeys($transmission) as $key) {
+                $result=$powertrain[$key]??['status'=>'NOT_TESTED','note'=>''];
+                if(!in_array($result['status'],['GOOD','FAIR','POOR'],true)){
+                    throw ValidationException::withMessages(['powertrain'=>'Complete required Powertrain & Road Test: '.self::POWERTRAIN_CHECKS[$key][0].'.']);
+                }
+                if(in_array($result['status'],['FAIR','POOR'],true) && trim((string)$result['note'])===''){
+                    throw ValidationException::withMessages(['powertrain'=>'Enter the finding for '.self::POWERTRAIN_CHECKS[$key][0].'.']);
+                }
+            }
+            $combinedRows=array_merge($rows,$this->powertrainRows($r));
+            $stats=$this->score($combinedRows);
             if(!$stats['count'] || strtolower((string)$card->inspection_status)!=='completed'){
                 throw ValidationException::withMessages([
                     'revision'=>'Complete and submit the vehicle inspection before approving buyer report.'
                 ]);
             }
             foreach(['market_low','market_high','repair_estimate','approved_low','approved_high',
-                     'valuation_basis','valuation_reason','buyer_summary','inspector_name'] as $field){
+                     'inspector_name'] as $field){
                 if($r->{$field}===null || trim((string)$r->{$field})===''){
                     throw ValidationException::withMessages([
                         $field=>'Complete market basis, repair estimate, approved range and inspector review before approval.'
