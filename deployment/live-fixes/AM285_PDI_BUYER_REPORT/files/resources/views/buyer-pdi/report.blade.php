@@ -54,6 +54,17 @@
 .am285-valuation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .am285-valuation>div{background:#f4f9fc;border:1px solid #d1e3ef;border-radius:8px;padding:13px}
 .am285-valuation strong{font-size:21px;color:#133d62;display:block;margin-top:6px}
+/* AM285_POWERTRAIN_PDI_UI_V1 */
+.am285-powertrain{border:1px solid #cbdce8;border-radius:9px;padding:13px;background:#f8fbfd}
+.am285-powertrain-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:12px;align-items:end;margin-bottom:11px}
+.am285-powertrain-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.am285-powertrain-card{background:#fff;border:1px solid #d9e5ed;border-radius:8px;padding:10px;display:grid;grid-template-columns:1fr;gap:6px}
+.am285-powertrain-card[hidden]{display:none!important}
+.am285-powertrain-title{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;color:#173e5f;font-size:11px}
+.am285-powertrain-badge{font-size:8px;font-weight:850;letter-spacing:.04em;border-radius:20px;padding:3px 6px;background:#e8f1f7;color:#40657d;white-space:nowrap}
+.am285-powertrain-card select,.am285-powertrain-card input{width:100%;box-sizing:border-box;border:1px solid #b8cddb;border-radius:6px;background:#fff;color:#143a5b;padding:8px;font:inherit;font-size:11px}
+.am285-powertrain-note.required{border-color:#d18a42;background:#fffaf2}
+@media(max-width:900px){.am285-powertrain-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* AM285_VEHICLE_HEALTH_VISUAL_V1 */
 .am285-vehicle-health{--health:#657b8d;--health-soft:#edf2f6;display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:18px;align-items:center;background:linear-gradient(135deg,#f8fbfd,var(--health-soft));border:1px solid #d6e3ec;border-left:6px solid var(--health);border-radius:11px;padding:15px 18px;margin:8px 0 12px}
 .am285-vehicle-health.good{--health:#11845e;--health-soft:#e8f7f1}
@@ -73,6 +84,7 @@
 .am285-health-legend .g{background:#11845e}.am285-health-legend .a{background:#b87908}.am285-health-legend .r{background:#c83a3a}
 .am285-score.good{color:#11845e}.am285-score.fair{color:#b87908}.am285-score.poor{color:#c83a3a}
 .am285-bar.good>i{background:#11845e}.am285-bar.fair>i{background:#b87908}.am285-bar.poor>i{background:#c83a3a}
+@media(max-width:680px){.am285-powertrain-head,.am285-powertrain-grid{grid-template-columns:1fr}}
 @media(max-width:680px){.am285-vehicle-health{grid-template-columns:1fr}.am285-health-summary{display:grid;place-items:center}.am285-health-ring{width:102px;height:102px}}
 @media(max-width:680px){.am285-grid,.am285-fieldgrid{grid-template-columns:1fr 1fr}.am285-field.wide{grid-column:span 2}.am285-brand h2{font-size:15px}.am285-head h1{font-size:20px}.am285-valuation{grid-template-columns:1fr}}
 @media print{
@@ -337,6 +349,40 @@
     </select>
    </label>
    @endforeach
+   {{-- AM285_POWERTRAIN_PDI_UI_V1: buyer-grade transmission and road-test findings. --}}
+   <div class="am285-field wide am285-powertrain">
+    <div class="am285-powertrain-head">
+     <div>
+      <div class="am285-section" style="margin:0 0 4px">Powertrain &amp; Road Test Checklist</div>
+      <div class="am285-tip">Gearbox, clutch, pickup and acceleration must be tested. Fair/Poor findings require an inspector note.</div>
+     </div>
+     <label class="am285-field">Transmission Type *
+      <select name="transmission_type" id="am285Transmission" required>
+       <option value="">Select transmission</option>
+       @foreach($transmissionTypes as $type)
+        <option value="{{ $type }}" @selected(old('transmission_type',$report->transmission_type??'')===$type)>{{ str_replace('_',' / ',$type) }}</option>
+       @endforeach
+      </select>
+     </label>
+    </div>
+    <div class="am285-powertrain-grid">
+     @foreach($powertrainChecks as $key=>$meta)
+      @php($pt=old('powertrain.'.$key,$powertrainValues[$key]??['status'=>'NOT_TESTED','note'=>'']))
+      <div class="am285-powertrain-card" data-am285-applicability="{{ $meta[1] }}">
+       <div class="am285-powertrain-title">
+        <strong>{{ $meta[0] }}</strong>
+        <span class="am285-powertrain-badge">{{ $meta[1]==='ALL'?'ALL VEHICLES':($meta[1]==='MANUAL'?'MANUAL':'AUTO / CVT / AMT / DCT') }}</span>
+       </div>
+       <select name="powertrain[{{ $key }}][status]" data-am285-pt-status required>
+        @foreach(['NOT_TESTED','GOOD','FAIR','POOR','NOT_APPLICABLE'] as $status)
+         <option value="{{ $status }}" @selected(($pt['status']??'NOT_TESTED')===$status)>{{ str_replace('_',' ',$status) }}</option>
+        @endforeach
+       </select>
+       <input name="powertrain[{{ $key }}][note]" data-am285-pt-note maxlength="500" value="{{ $pt['note']??'' }}" placeholder="Inspector finding / note">
+      </div>
+     @endforeach
+    </div>
+   </div>
    @foreach([
     'market_low'=>'Comparable Market Low (₹)','market_high'=>'Comparable Market High (₹)',
     'repair_estimate'=>'Estimated Repairs (₹)','approved_low'=>'Admin Approved Min (₹)',
@@ -400,6 +446,29 @@
    const approvedLow=form.querySelector('[name="approved_low"]');
    const approvedHigh=form.querySelector('[name="approved_high"]');
    const verdict=form.querySelector('[name="buyer_verdict"]');
+   const transmission=form.querySelector('#am285Transmission');
+   const powertrainCards=[...form.querySelectorAll('.am285-powertrain-card')];
+   const automaticTypes=['AUTOMATIC','CVT','AMT','DCT_DSG'];
+   const refreshPowertrain=()=>{
+     const type=transmission?transmission.value:'';
+     powertrainCards.forEach(card=>{
+       const applies=card.dataset.am285Applicability;
+       const relevant=applies==='ALL'||(applies==='MANUAL'&&type==='MANUAL')||(applies==='AUTO'&&automaticTypes.includes(type));
+       const status=card.querySelector('[data-am285-pt-status]');
+       const note=card.querySelector('[data-am285-pt-note]');
+       card.hidden=!relevant;
+       if(!relevant&&status)status.value='NOT_APPLICABLE';
+       if(relevant&&status&&status.value==='NOT_APPLICABLE')status.value='NOT_TESTED';
+       const noteRequired=relevant&&status&&['FAIR','POOR'].includes(status.value);
+       if(note){note.required=!!noteRequired;note.classList.toggle('required',!!noteRequired);}
+     });
+   };
+   powertrainCards.forEach(card=>{
+     const status=card.querySelector('[data-am285-pt-status]');
+     if(status)status.addEventListener('change',refreshPowertrain);
+   });
+   if(transmission)transmission.addEventListener('change',refreshPowertrain);
+   refreshPowertrain();
    const fields={
      basis:form.querySelector('[name="valuation_basis"]'),
      summary:form.querySelector('[name="buyer_summary"]'),
