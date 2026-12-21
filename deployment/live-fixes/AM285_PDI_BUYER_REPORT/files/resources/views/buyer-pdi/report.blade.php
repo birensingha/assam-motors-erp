@@ -80,9 +80,16 @@
    <p class="am285-sub">WORKSHOP ERP / Vehicle Inspection / Buyer Health Report · {{ $card->job_no }}</p>
   </div>
   <div class="am285-actions">
-   <a class="am285-btn" href="{{ route('erp.job-cards.inspection-report',$card->id) }}">← Original Inspection Report</a>
-   @if($approved)
-    <a class="am285-btn primary" href="{{ route('erp.buyer-pdi.print',['job'=>$card->id,'revision'=>$report->revision]) }}" target="_blank" rel="noopener">Print / Save PDF</a>
+   @if($print)
+    <button type="button" class="am285-btn primary" onclick="window.print()">🖨 Print Now / Save PDF</button>
+    <a class="am285-btn" href="{{ route('erp.buyer-pdi.show',$card->id) }}">← Back to Buyer PDI</a>
+   @else
+    <a class="am285-btn" href="{{ route('erp.job-cards.inspection-report',$card->id) }}">← Original Inspection Report</a>
+    @if($report)
+     <a class="am285-btn primary" href="{{ route('erp.buyer-pdi.print',['job'=>$card->id,'revision'=>$report->revision]) }}" target="_blank" rel="noopener">🖨 Print / Save PDF</a>
+    @else
+     <button type="button" class="am285-btn" disabled>Save Draft Before Printing</button>
+    @endif
    @endif
   </div>
  </div>
@@ -101,11 +108,15 @@
  @endif
  <article class="am285-card am285-report">
   <header class="am285-brand">
-   <div>
-    <div class="am285-logo">ASSAM MOTORS</div>
-    <small>Bishnu Rabha Path, Hockey Stadium Rd, Sawkuchi, Guwahati - 781040, Assam</small>
-    <small>GSTIN: 18CAHPS7155P1ZQ · 9864043620 · service@assammotors.com</small>
-    <small>Independent Vehicle Inspection & Buyer Advisory</small>
+   <div style="display:flex;align-items:flex-start;gap:11px">
+    <img src="{{ asset('legacy/images/logo.png') }}" alt="Assam Motors" style="width:58px;height:58px;object-fit:contain;flex:0 0 58px">
+    <div>
+     <div class="am285-logo">ASSAM MOTORS</div>
+     <small>Bishnu Rabha Path, Hockey Stadium Rd, Sawkuchi, Guwahati - 781040, Assam</small>
+     <small>GSTIN: 18CAHPS7155P1ZQ · MSME: UDYAM-AS-03-0045843</small>
+     <small>Phone: 9864043620 · Email: service@assammotors.com</small>
+     <small>Independent Vehicle Inspection & Buyer Advisory</small>
+    </div>
    </div>
    <div style="text-align:right">
     <h2>VEHICLE HEALTH REPORT</h2>
@@ -227,8 +238,9 @@
    No photographs are included in this customer printout.
   </div>
   <div class="am285-sign"><span>Inspected By: {{ $report->inspector_name??'Pending' }}</span><span>Approved By: {{ $approved?'Assam Motors Authorized Admin':'Pending' }}</span></div>
-  <div class="am285-foot">ASSAM MOTORS · Guwahati · 9864043620 · service@assammotors.com
-  — End of independent Buyer PDI Report —</div>
+  <div class="am285-foot"><strong>ASSAM MOTORS</strong> · Bishnu Rabha Path, Hockey Stadium Rd, Sawkuchi, Guwahati - 781040, Assam<br>
+  GSTIN 18CAHPS7155P1ZQ · UDYAM-AS-03-0045843 · 9864043620 · service@assammotors.com
+  — End of Independent Buyer PDI &amp; Valuation Report —</div>
  </article>
 
  @if(!$print && !$approved)
