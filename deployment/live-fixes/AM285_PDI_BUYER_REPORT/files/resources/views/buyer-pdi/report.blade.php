@@ -229,6 +229,32 @@
    </tbody>
   </table>
 
+  @php
+   // AM285_DYNAMIC_NARRATIVES_NO_DB_V1: generated defaults remain presentation-only.
+   $am285Money=fn($value)=>'₹'.number_format((float)$value,0);
+   $am285Vehicle=trim(($card->vehicle_make??'').' '.($card->vehicle_model??''));
+   $am285Vehicle.=!empty($card->vehicle_year)?' ('.$card->vehicle_year.')':'';
+   $am285MarketLow=$report->market_low??null;$am285MarketHigh=$report->market_high??null;
+   $am285Repair=$report->repair_estimate??null;
+   $am285ApprovedLow=$report->approved_low??$report->indicative_low??null;
+   $am285ApprovedHigh=$report->approved_high??$report->indicative_high??null;
+   $am285Date=$report&&$report->updated_at?date('d-m-Y',strtotime($report->updated_at)):date('d-m-Y');
+   $am285Attention=collect($rows)->filter(fn($row)=>in_array(strtolower((string)($row['status']??'')),['fair','poor'],true))->map(function($row){
+     $text=(string)($row['item']??'Inspection item').' ('.strtoupper((string)($row['status']??'')).')';
+     return trim((string)($row['remarks']??''))!==''?$text.': '.trim((string)$row['remarks']):$text;
+   })->values()->all();
+   $am285AutoBasis=$am285MarketLow!==null&&$am285MarketHigh!==null
+     ?'Compared with similar '.($am285Vehicle?:'same make/model').' vehicles available in Guwahati market on '.$am285Date.'. Observed comparable market range: '.$am285Money($am285MarketLow).'–'.$am285Money($am285MarketHigh).'.'
+     :'Market comparison pending.';
+   $am285Range=$am285ApprovedLow!==null&&$am285ApprovedHigh!==null?$am285Money($am285ApprovedLow).'–'.$am285Money($am285ApprovedHigh):'pending final valuation';
+   $am285AutoSummary='Vehicle may be considered after completing the recommended repairs, document verification and satisfactory road test. Recommended buying range: '.$am285Range.'.';
+   $am285AutoFindings='Inspection findings requiring attention: '.($am285Attention?implode('; ',$am285Attention):'No Fair/Poor checklist findings are currently recorded').'.'
+     .($am285Repair!==null?' Estimated repairs: '.$am285Money($am285Repair).'.':'')
+     .' Accident/structural condition, flood history, odometer authenticity and documents must be separately verified wherever marked Not Tested/Not Verified.';
+   $am285AutoReason=$am285MarketLow!==null&&$am285MarketHigh!==null&&$am285Repair!==null
+     ?'Comparable market range '.$am285Money($am285MarketLow).'–'.$am285Money($am285MarketHigh).' less estimated repairs of '.$am285Money($am285Repair).'. Therefore, the calculated approved valuation range is '.$am285Range.'. Admin may override this range after final inspection and market review.'
+     :'Valuation calculation pending.';
+  @endphp
   <div class="am285-section">Valuation & Buyer Advisory</div>
   <div class="am285-valuation">
    <div><small>Indicative Adjusted Range · Based on entered comparables minus estimated repairs</small>
@@ -246,12 +272,12 @@
     </strong>
    </div>
   </div>
-  <p class="am285-tip"><strong>Market Basis:</strong> {{ $report->valuation_basis??'Not yet entered' }}.
+  <p class="am285-tip"><strong>Market Basis:</strong> {{ $report->valuation_basis??$am285AutoBasis }}.
    <strong>Expected Repair Cost:</strong>
    {{ $report && $report->repair_estimate!==null?'₹'.number_format((float)$report->repair_estimate,0):'Not provided' }}.
-   <strong>Valuation review:</strong> {{ $report->valuation_reason??'Pending' }}.</p>
-  <p style="line-height:1.55"><strong>Independent Buyer Summary:</strong> {{ $report->buyer_summary??'Not yet assessed.' }}</p>
-  <p style="line-height:1.55"><strong>Critical Findings / Purchase Risks:</strong> {{ $report->critical_findings??'Not yet assessed.' }}</p>
+   <strong>Valuation review:</strong> {{ $report->valuation_reason??$am285AutoReason }}.</p>
+  <p style="line-height:1.55"><strong>Independent Buyer Summary:</strong> {{ $report->buyer_summary??$am285AutoSummary }}</p>
+  <p style="line-height:1.55"><strong>Critical Findings / Purchase Risks:</strong> {{ $report->critical_findings??$am285AutoFindings }}</p>
   <div class="am285-foot">
    This is a condition assessment limited to inspected and documented checks on the stated date, not a warranty or comprehensive legal/accident-history certificate.
    Untested items must not be treated as passed. Market value is an indicative opinion based on documented comparables and technician-estimated repairs;
@@ -439,6 +465,13 @@
    };
    [marketLow,marketHigh,repairs].forEach(input=>input.addEventListener('input',generate));
    if(verdict)verdict.addEventListener('change',generate);
+   // Auto-generated prose is presentation-only. Clear it before submit so only
+   // manual overrides are stored; inspection findings remain in inspection data.
+   form.addEventListener('submit',()=>{
+     Object.values(fields).forEach(field=>{
+       if(field&&field.dataset.am285Auto==='1')field.value='';
+     });
+   });
    generate();
  })();
  </script>
