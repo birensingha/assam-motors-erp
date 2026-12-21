@@ -56,7 +56,8 @@ if len(matches) > 500:
 
 for relname, limit in [
     ("resources/views/layouts/erp.blade.php", 330),
-    ("resources/views/layouts/erp-shell-fix50.blade.php", 240),\n    ("public/css/erp.css", 520),
+    ("resources/views/layouts/erp-shell-fix50.blade.php", 240),
+    ("public/css/erp.css", 520),
 ]:
     path = root / relname
     print("DETAIL_BEGIN " + relname)
