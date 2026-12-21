@@ -181,6 +181,12 @@ final class AdminBuyerPdiReportController extends Controller
             $marketLow=isset($input['market_low']) ? (float)$input['market_low'] : null;
             $marketHigh=isset($input['market_high']) ? (float)$input['market_high'] : null;
             $repair=isset($input['repair_estimate']) ? (float)$input['repair_estimate'] : null;
+            // AM285_AUTO_APPROVED_RANGE_V1: default final range to comparable
+            // market range less estimated repairs; Admin may still override it.
+            $indicativeLow=is_null($marketLow)||is_null($repair) ? null : max(0,$marketLow-$repair);
+            $indicativeHigh=is_null($marketHigh)||is_null($repair) ? null : max(0,$marketHigh-$repair);
+            $approvedLow=isset($input['approved_low']) ? (float)$input['approved_low'] : $indicativeLow;
+            $approvedHigh=isset($input['approved_high']) ? (float)$input['approved_high'] : $indicativeHigh;
             $fields=[
                 'structural_status'=>$input['structural_status'],
                 'flood_status'=>$input['flood_status'],
@@ -191,10 +197,10 @@ final class AdminBuyerPdiReportController extends Controller
                 'market_low'=>$marketLow,
                 'market_high'=>$marketHigh,
                 'repair_estimate'=>$repair,
-                'indicative_low'=>is_null($marketLow)||is_null($repair) ? null : max(0,$marketLow-$repair),
-                'indicative_high'=>is_null($marketHigh)||is_null($repair) ? null : max(0,$marketHigh-$repair),
-                'approved_low'=>$input['approved_low']??null,
-                'approved_high'=>$input['approved_high']??null,
+                'indicative_low'=>$indicativeLow,
+                'indicative_high'=>$indicativeHigh,
+                'approved_low'=>$approvedLow,
+                'approved_high'=>$approvedHigh,
                 'valuation_basis'=>$input['valuation_basis']??null,
                 'buyer_summary'=>$input['buyer_summary']??null,
                 'critical_findings'=>$input['critical_findings']??null,
