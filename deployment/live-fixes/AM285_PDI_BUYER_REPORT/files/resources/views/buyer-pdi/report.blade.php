@@ -319,6 +319,7 @@
  </div>
  @endif
  {{-- AM285_AUTO_APPROVED_RANGE_V1 --}}
+ {{-- AM285_AUTO_NARRATIVES_V1: default editable buyer advisory text from report data. --}}
  <script>
  (() => {
    const form=document.querySelector('form[action*="/buyer-pdi/save"]');
@@ -328,22 +329,73 @@
    const repairs=form.querySelector('[name="repair_estimate"]');
    const approvedLow=form.querySelector('[name="approved_low"]');
    const approvedHigh=form.querySelector('[name="approved_high"]');
+   const verdict=form.querySelector('[name="buyer_verdict"]');
+   const fields={
+     basis:form.querySelector('[name="valuation_basis"]'),
+     summary:form.querySelector('[name="buyer_summary"]'),
+     findings:form.querySelector('[name="critical_findings"]'),
+     reason:form.querySelector('[name="valuation_reason"]')
+   };
    if(!marketLow||!marketHigh||!repairs||!approvedLow||!approvedHigh)return;
+   const inspectionRows=@json($rows);
+   const vehicle=@json(trim(($card->vehicle_make??'').' '.($card->vehicle_model??'')));
+   const year=@json((string)($card->vehicle_year??''));
+   const money=(value)=>new Intl.NumberFormat('en-IN',{
+     style:'currency',currency:'INR',maximumFractionDigits:0
+   }).format(Number(value)||0);
    const amount=(value)=>{
      const n=Number(value);
      if(!Number.isFinite(n))return '';
      return Number.isInteger(n)?String(n):n.toFixed(2);
    };
-   const recalculate=(overwrite)=>{
-     if(marketLow.value!==''&&repairs.value!==''&&(overwrite||approvedLow.value==='')){
+   const date=new Date().toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'}).replaceAll('/','-');
+   const prefixes={
+     basis:'Compared with similar ',
+     summary:'Vehicle may be considered ',
+     findings:'Inspection findings requiring attention:',
+     reason:'Comparable market range '
+   };
+   Object.entries(fields).forEach(([key,field])=>{
+     if(!field)return;
+     if(field.value.trim()===''||field.value.trim().startsWith(prefixes[key]))field.dataset.am285Auto='1';
+     field.addEventListener('input',()=>{field.dataset.am285Auto='0'});
+   });
+   const write=(field,text)=>{
+     if(field&&(field.value.trim()===''||field.dataset.am285Auto==='1')){
+       field.value=text;field.dataset.am285Auto='1';
+     }
+   };
+   const recalculate=()=>{
+     if(marketLow.value!==''&&repairs.value!==''){
        approvedLow.value=amount(Math.max(0,Number(marketLow.value)-Number(repairs.value)));
      }
-     if(marketHigh.value!==''&&repairs.value!==''&&(overwrite||approvedHigh.value==='')){
+     if(marketHigh.value!==''&&repairs.value!==''){
        approvedHigh.value=amount(Math.max(0,Number(marketHigh.value)-Number(repairs.value)));
      }
    };
-   [marketLow,marketHigh,repairs].forEach(input=>input.addEventListener('input',()=>recalculate(true)));
-   recalculate(false);
+   const generate=()=>{
+     recalculate();
+     if(marketLow.value===''||marketHigh.value===''||repairs.value==='')return;
+     const vehicleText=(vehicle||'same make/model')+(year?' ('+year+')':'');
+     const range=money(approvedLow.value)+'–'+money(approvedHigh.value);
+     const attention=(Array.isArray(inspectionRows)?inspectionRows:[])
+       .filter(row=>['fair','poor'].includes(String(row.status||'').toLowerCase()))
+       .map(row=>{
+         const condition=String(row.status||'').toUpperCase();
+         const remark=String(row.remarks||'').trim();
+         return String(row.item||'Inspection item')+' ('+condition+')'+(remark?': '+remark:'');
+       });
+     const findings=attention.length
+       ? 'Inspection findings requiring attention: '+attention.join('; ')+'.'
+       : 'Inspection findings requiring attention: No Fair/Poor checklist findings are currently recorded.';
+     write(fields.basis,'Compared with similar '+vehicleText+' vehicles available in Guwahati market on '+date+'. Observed comparable market range: '+money(marketLow.value)+'–'+money(marketHigh.value)+'.');
+     write(fields.summary,'Vehicle may be considered after completing the recommended repairs, document verification and satisfactory road test. Recommended buying range: '+range+'.');
+     write(fields.findings,findings+' Estimated repairs: '+money(repairs.value)+'. Accident/structural condition, flood history, odometer authenticity and documents must be separately verified wherever marked Not Tested/Not Verified.');
+     write(fields.reason,'Comparable market range '+money(marketLow.value)+'–'+money(marketHigh.value)+' less estimated repairs of '+money(repairs.value)+'. Therefore, the calculated approved valuation range is '+range+'. Admin may override this range after final inspection and market review.');
+   };
+   [marketLow,marketHigh,repairs].forEach(input=>input.addEventListener('input',generate));
+   if(verdict)verdict.addEventListener('change',generate);
+   generate();
  })();
  </script>
 </div>
