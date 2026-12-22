@@ -1,0 +1,76 @@
+name: AM286 Audited Receipt 61 Date Correction
+on:
+  push:
+    branches: [fix/am286-receipt-date-rcpt-2026-00061]
+    paths: ['.github/workflows/am286-apply-receipt-date-correction.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-finance-receipt61-correction
+  cancel-in-progress: false
+jobs:
+  correct:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - name: PHP syntax validation
+        run: |
+          set -euo pipefail
+          php -l deployment/live-fixes/AM286_RECEIPT_DATE/correct_receipt_date.php
+          php -l deployment/live-fixes/AM286_RECEIPT_DATE/2026_12_22_080000_create_am286_receipt_date_correction_audit.php
+      - name: Configure authenticated Hostinger SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4 5 6; do
+            if timeout 20 ssh-keyscan -4 -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Preflight + append-only audit migration + corrected receipt date + verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM286_RCPT_DATE_CORRECT"'
+          "${SCP[@]}" deployment/live-fixes/AM286_RECEIPT_DATE/correct_receipt_date.php \
+            deployment/live-fixes/AM286_RECEIPT_DATE/2026_12_22_080000_create_am286_receipt_date_correction_audit.php \
+            "$REMOTE:~/AM286_RCPT_DATE_CORRECT/"
+          "${SSH[@]}" "$REMOTE" "set -e; \
+            php ~/AM286_RCPT_DATE_CORRECT/correct_receipt_date.php check '$ROOT'; \
+            cp ~/AM286_RCPT_DATE_CORRECT/2026_12_22_080000_create_am286_receipt_date_correction_audit.php '$ROOT/database/migrations/'; \
+            cd '$ROOT'; \
+            php artisan migrate --path=database/migrations/2026_12_22_080000_create_am286_receipt_date_correction_audit.php --force; \
+            php ~/AM286_RCPT_DATE_CORRECT/correct_receipt_date.php apply '$ROOT'; \
+            php ~/AM286_RCPT_DATE_CORRECT/correct_receipt_date.php verify '$ROOT'"
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
