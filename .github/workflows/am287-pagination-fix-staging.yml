@@ -60,3 +60,5 @@ jobs:
           "${SSH[@]}" "$REMOTE" "python3 ~/AM287_PAGINATION_FIX/apply.py check '$ROOT' && python3 ~/AM287_PAGINATION_FIX/apply.py apply '$ROOT' && python3 ~/AM287_PAGINATION_FIX/apply.py verify '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
+
+# AM287 rerun with corrected guarded preflight marker assertion.
