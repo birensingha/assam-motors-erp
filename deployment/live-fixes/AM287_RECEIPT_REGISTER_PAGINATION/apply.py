@@ -99,7 +99,7 @@ def assert_structure(source,installed):
     if not all(fragment in source for fragment in required):
         raise RuntimeError('AM287_STOP_REGISTER_VIEW_STRUCTURE_CHANGED')
     if installed:
-        if source.count(marker)!=2 or old_fragment in source or source.count('class="am287-pagination"')!=1:
+        if source.count(marker)!=1 or old_fragment in source or source.count('class="am287-pagination"')!=1:
             raise RuntimeError('AM287_STOP_INCOMPLETE_INSTALLATION')
     elif marker in source:
         raise RuntimeError('AM287_STOP_PARTIALLY_INSTALLED')
