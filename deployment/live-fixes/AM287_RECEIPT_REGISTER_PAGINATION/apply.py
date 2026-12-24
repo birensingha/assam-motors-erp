@@ -48,7 +48,7 @@ css=r'''
 /* AM287 Receipt Register pagination — no Tailwind/SVG dependency */
 .p58-reg .am287-pagination{
  display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;
- gap:5px 7px;max-width:100%;margin:12px 0 4px;font:600 12px/1.35 inherit;
+ gap:5px 7px;max-width:100%;margin:12px 0 4px;font-family:inherit;font-size:12px;font-weight:600;line-height:1.35;
 }
 .p58-reg .am287-pagination .am287-page-info{
  color:#506981;font-size:12px;font-weight:500;white-space:nowrap;
