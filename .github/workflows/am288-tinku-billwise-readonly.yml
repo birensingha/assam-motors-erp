@@ -60,3 +60,5 @@ jobs:
           "${SSH[@]}" "$REMOTE" "php ~/AM288_TINKU_VENDOR_AUDIT/inspect.php '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
+
+# Verify previously allocated ₹500 bill status before suggesting settlement correction.
