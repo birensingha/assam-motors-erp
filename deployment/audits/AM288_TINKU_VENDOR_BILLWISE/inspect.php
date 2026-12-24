@@ -108,4 +108,29 @@ if(Schema::hasTable('workshop_vendor_payments')){
  $old=$query->limit(30)->get();
  echo "AM288_LEGACY_VENDOR_PAYMENTS_COUNT ".$old->count()."\n";
 }
+
+// Investigate the earlier ₹500 allocation's original bill before any reallocation.
+$previousRef='PB-261220003109-411';
+if(Schema::hasTable('workshop_purchase_batches')){
+ $priorBatch=DB::table('workshop_purchase_batches')->where('batch_no',$previousRef)->first();
+ echo "AM288_PRIOR_500_PURCHASE_BATCH ".json_encode(
+  $priorBatch?selected($priorBatch,['id','batch_no','vendor_id','supplier_invoice','purchase_date','grand_total','record_status','created_at']):['found'=>false],
+  JSON_THROW_ON_ERROR)."\n";
+}
+if(Schema::hasTable('workshop_purchases')){
+ $rows=DB::table('workshop_purchases')->where(function($q)use($previousRef){
+   $q->where('purchase_batch_no',$previousRef)->orWhere('purchase_no',$previousRef);
+ })->get();
+ echo "AM288_PRIOR_500_PURCHASE_LINES ".json_encode($rows->map(fn($r)=>selected($r,[
+  'id','purchase_no','purchase_batch_no','vendor_id','supplier_invoice','total_amount','record_status','job_card_id'
+ ]))->all(),JSON_THROW_ON_ERROR)."\n";
+}
+if(Schema::hasTable('workshop_payment_allocations')&&Schema::hasTable('workshop_payment_vouchers')){
+ $rows=DB::table('workshop_payment_allocations as a')
+  ->join('workshop_payment_vouchers as v','v.id','=','a.payment_voucher_id')
+  ->where('a.purchase_ref',$previousRef)
+  ->get(['a.purchase_ref','a.amount','v.voucher_no','v.vendor_id','v.record_status']);
+ echo "AM288_PRIOR_500_BILL_ALLOCATIONS ".json_encode($rows->all(),JSON_THROW_ON_ERROR)."\n";
+}
+echo "AM288_PRIOR_500_BILL_READONLY_REVIEW_COMPLETE\n";
 echo "AM288_READ_ONLY_VENDOR_BILLWISE_AUDIT_COMPLETE\n";
