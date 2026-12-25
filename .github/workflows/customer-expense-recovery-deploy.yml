@@ -4,6 +4,7 @@ on:
     branches: [fix/customer-expense-recovery-journal-20261219]
     paths: ['.github/workflows/customer-expense-recovery-deploy.yml']
   workflow_dispatch:
+# AM-EXPENSE-RECOVERY-MARGIN-OVERRIDE: deploy updated source files
 permissions: {contents: read}
 concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
 jobs:
