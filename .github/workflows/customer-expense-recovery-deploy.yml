@@ -4,7 +4,7 @@ on:
     branches: [fix/customer-expense-recovery-journal-20261219]
     paths: ['.github/workflows/customer-expense-recovery-deploy.yml']
   workflow_dispatch:
-# AM-EXPENSE-RECOVERY-MARGIN-OVERRIDE: deploy updated source files
+# AM-EXPENSE-RECOVERY-MARGIN-OVERRIDE: deploy updated source files; use available Python runtime
 permissions: {contents: read}
 concurrency: {group: assam-motors-staging-control, cancel-in-progress: false}
 jobs:
@@ -56,6 +56,6 @@ jobs:
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/CUSTOMER_EXPENSE_RECOVERY_DEPLOY"'
           "${SCP[@]}" deployment/live-fixes/CUSTOMER_EXPENSE_RECOVERY/apply.py deployment/live-fixes/CUSTOMER_EXPENSE_RECOVERY/*.php "$REMOTE:~/CUSTOMER_EXPENSE_RECOVERY_DEPLOY/"
-          "${SSH[@]}" "$REMOTE" "python3 ~/CUSTOMER_EXPENSE_RECOVERY_DEPLOY/apply.py '$ROOT'"
+          "${SSH[@]}" "$REMOTE" "if command -v python3 >/dev/null 2>&1; then PY=python3; elif command -v python >/dev/null 2>&1; then PY=python; else echo 'No Python runtime available on staging server'; exit 127; fi; \$PY ~/CUSTOMER_EXPENSE_RECOVERY_DEPLOY/apply.py '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
