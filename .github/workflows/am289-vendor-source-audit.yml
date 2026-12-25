@@ -57,7 +57,7 @@ jobs:
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM289_VENDOR_SOURCE_AUDIT"'
           "${SCP[@]}" deployment/live-fixes/AM289_VENDOR_BILLWISE_RECONCILIATION/inspect_server.py "$REMOTE:~/AM289_VENDOR_SOURCE_AUDIT/"
-          "${SSH[@]}" "$REMOTE" "php ~/AM289_VENDOR_SOURCE_AUDIT/inspect.php '$ROOT'"
+          "${SSH[@]}" "$REMOTE" "python3 ~/AM289_VENDOR_SOURCE_AUDIT/inspect_server.py '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
 
