@@ -1,0 +1,64 @@
+name: AM291 Payment Database Error Code Readonly Audit
+on:
+  push:
+    branches: [fix/am291-payment-entry-blocker-20261225]
+    paths: ['.github/workflows/am291-db-error-codes.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: am291-db-error-codes
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate read-only source inspector
+        run: php -l deployment/audits/AM291_PAYMENT_FAILURE/inspect_sql_codes.php
+      - name: Configure SSH host verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for i in 1 2 3 4 5 6; do
+            if timeout 20 ssh-keyscan -4 -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect database error codes without exposing SQL or user data
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM291_PAYMENT_FAILURE"'
+          "${SCP[@]}" deployment/audits/AM291_PAYMENT_FAILURE/inspect_sql_codes.php "$REMOTE:~/AM291_PAYMENT_FAILURE/"
+          "${SSH[@]}" "$REMOTE" "php ~/AM291_PAYMENT_FAILURE/inspect_sql_codes.php '$ROOT'"
+      - if: always()
+        run: rm -f ~/.ssh/id_ed25519
+
+# Verify previously allocated ₹500 bill status before suggesting settlement correction.
