@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate read-only source inspector
-        run: python3 -m py_compile deployment/live-fixes/AM289_VENDOR_BILLWISE_RECONCILIATION/inspect_purchase_forms.py
+        run: php -l deployment/live-fixes/AM289_VENDOR_BILLWISE_RECONCILIATION/inspect_purchase_forms.php
       - name: Configure SSH host verification
         shell: bash
         run: |
@@ -56,8 +56,8 @@ jobs:
             SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM290_PURCHASE_FORMS_AUDIT"'
-          "${SCP[@]}" deployment/live-fixes/AM289_VENDOR_BILLWISE_RECONCILIATION/inspect_purchase_forms.py "$REMOTE:~/AM290_PURCHASE_FORMS_AUDIT/"
-          "${SSH[@]}" "$REMOTE" "python3 ~/AM290_PURCHASE_FORMS_AUDIT/inspect_purchase_forms.py '$ROOT'"
+          "${SCP[@]}" deployment/live-fixes/AM289_VENDOR_BILLWISE_RECONCILIATION/inspect_purchase_forms.php "$REMOTE:~/AM290_PURCHASE_FORMS_AUDIT/"
+          "${SSH[@]}" "$REMOTE" "php ~/AM290_PURCHASE_FORMS_AUDIT/inspect_purchase_forms.php '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
 
