@@ -57,7 +57,7 @@ jobs:
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM291_PAYMENT_FAILURE"'
           "${SCP[@]}" deployment/audits/AM291_PAYMENT_FAILURE/inspect.php "$REMOTE:~/AM291_PAYMENT_FAILURE/"
-          "${SSH[@]}" "$REMOTE" "php ~/AM291_PAYMENT_FAILURE/inspect_details.php '$ROOT'"
+          "${SSH[@]}" "$REMOTE" "php ~/AM291_PAYMENT_FAILURE/inspect.php '$ROOT'"
       - if: always()
         run: rm -f ~/.ssh/id_ed25519
 
