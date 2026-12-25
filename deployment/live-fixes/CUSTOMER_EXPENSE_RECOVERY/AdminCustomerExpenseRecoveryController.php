@@ -45,10 +45,19 @@ final class AdminCustomerExpenseRecoveryController extends Controller {
         ]);
     }
     private function expenseEntry(object $j,bool $reverse=false): void {
+        $expenseCredit=L::cents($j->expense_credit??$j->amount);
+        $margin=L::cents($j->recovery_margin??0);
+        $date=$reverse?$j->reversal_date:$j->entry_date;
+        $ref=$reverse?$j->reversal_no:$j->voucher_no;
         DB::table('expense_recovery_ledger')->insert([
             'journal_id'=>$j->id,'expense_id'=>$j->expense_id,'expense_category'=>$j->expense_category,'expense_against'=>$j->expense_against,
-            'entry_type'=>$reverse?'DEBIT':'CREDIT','entry_date'=>$reverse?$j->reversal_date:$j->entry_date,'reference_no'=>$reverse?$j->reversal_no:$j->voucher_no,
-            'debit'=>$reverse?$j->amount:0,'credit'=>$reverse?0:$j->amount,'created_at'=>now()
+            'entry_type'=>$reverse?'DEBIT':'CREDIT','entry_date'=>$date,'reference_no'=>$ref,
+            'debit'=>$reverse?$expenseCredit:0,'credit'=>$reverse?0:$expenseCredit,'created_at'=>now()
+        ]);
+        if($margin>0)DB::table('expense_recovery_ledger')->insert([
+            'journal_id'=>$j->id,'expense_id'=>$j->expense_id,'expense_category'=>'RECOVERY_MARGIN','expense_against'=>'OTHER_INCOME',
+            'entry_type'=>$reverse?'MARGIN_DEBIT':'MARGIN_CREDIT','entry_date'=>$date,'reference_no'=>$ref,
+            'debit'=>$reverse?$margin:0,'credit'=>$reverse?0:$margin,'created_at'=>now()
         ]);
     }
     public function store(Request $r) {
@@ -77,12 +86,14 @@ final class AdminCustomerExpenseRecoveryController extends Controller {
             $prior=L::activeCents($e->id);
             if(L::netForExpense($e->id)!==$prior)$this->fail('expense_id','Expense recovery ledger mismatch. Reconcile first.');
             $available=min(L::cents($e->taxable_amount),L::cents($e->total_amount),L::cents($e->paid_amount),$direct)-$prior;
-            if($v<=0||$v>$available)$this->fail('amount','Amount exceeds the verified paid, unrecovered expense balance (₹'.L::money(max(0,$available)).').');
+            if($v<=0)$this->fail('amount','Recovery amount must be greater than zero.');
+            $expenseCredit=min($v,max(0,$available));
+            $recoveryMargin=$v-$expenseCredit;
             $labels=ExpenseCategoryMasterService::labels();
             $id=DB::table('customer_expense_recovery_vouchers')->insertGetId([
                 'voucher_no'=>'JVE-'.strtoupper(bin2hex(random_bytes(8))),'request_key'=>$d['request_key'],'entry_date'=>$d['entry_date'],
                 'expense_id'=>$e->id,'expense_no'=>$e->expense_no,'expense_category'=>$e->expense_category,'expense_label'=>$labels[$e->expense_category]??str_replace('_',' ',$e->expense_category),
-                'expense_against'=>$e->expense_against??'REFERENCE','customer_id'=>$c->id,'customer_name'=>$c->name,'amount'=>L::money($v),'narration'=>$d['narration'],
+                'expense_against'=>$e->expense_against??'REFERENCE','customer_id'=>$c->id,'customer_name'=>$c->name,'amount'=>L::money($v),'expense_credit'=>L::money($expenseCredit),'recovery_margin'=>L::money($recoveryMargin),'narration'=>$d['narration'],
                 'tax_review_note'=>$d['tax_review_note'],'status'=>'POSTED','created_by'=>(string)($u->name??$u->id),'created_at'=>now(),'updated_at'=>now()
             ]);
             $j=DB::table('customer_expense_recovery_vouchers')->where('id',$id)->first();
@@ -90,7 +101,7 @@ final class AdminCustomerExpenseRecoveryController extends Controller {
             if(L::netForExpense($e->id)!==L::activeCents($e->id))throw new \RuntimeException('Recovery not balanced');
             return $id;
         },3);
-        return redirect()->route('erp.customer-journals.expense-recovery.index')->with('success','Customer debit and expense credit posted. No sales invoice or cash movement.');
+        return redirect()->route('erp.customer-journals.expense-recovery.index')->with('success','Customer debit posted. Original expense credit and any excess Recovery Margin / Other Income credit were posted separately. No sales invoice or cash movement.');
     }
     public function reverse(Request $r,int $journal) {
         $u=$this->actor($r);$d=$r->validate(['reason'=>'required|string|min:8|max:1000']);
@@ -102,12 +113,17 @@ final class AdminCustomerExpenseRecoveryController extends Controller {
             $c=DB::table('am_customer_master')->where('id',$j->customer_id)->lockForUpdate()->first();
             if(!$c)$this->fail('reason','Customer master missing.');
             $dr=DB::table('customer_ledger')->where('reference_type','EXPENSE_RECOVERY')->where('reference_id',$journal)->lockForUpdate()->get();
-            $cr=DB::table('expense_recovery_ledger')->where('journal_id',$journal)->lockForUpdate()->get();
-            $v=L::cents($j->amount);
-            if($dr->count()!==1||$cr->count()!==1||(int)$dr[0]->customer_id!==(int)$c->id||$dr[0]->invoice_id!==null||$dr[0]->payment_id!==null||
-                $dr[0]->entry_type!=='DEBIT'||$dr[0]->reference_no!==$j->voucher_no||L::cents($dr[0]->debit)!==$v||L::cents($dr[0]->credit)!==0||
-                $cr[0]->entry_type!=='CREDIT'||(int)$cr[0]->expense_id!==(int)$e->id||$cr[0]->expense_category!==$j->expense_category||
-                L::cents($cr[0]->credit)!==$v||L::cents($cr[0]->debit)!==0||L::netForExpense($e->id)!==L::activeCents($e->id))$this->fail('reason','Ledger mismatch; reversal blocked.');
+            $cr=DB::table('expense_recovery_ledger')->where('journal_id',$journal)->whereIn('entry_type',['CREDIT','MARGIN_CREDIT'])->lockForUpdate()->get();
+            $expenseCredit=L::cents($j->expense_credit??$j->amount);
+            $margin=L::cents($j->recovery_margin??0);
+            $expenseLine=$cr->firstWhere('entry_type','CREDIT');
+            $marginLine=$cr->firstWhere('entry_type','MARGIN_CREDIT');
+            if($dr->count()!==1||!$expenseLine||(int)$dr[0]->customer_id!==(int)$c->id||$dr[0]->invoice_id!==null||$dr[0]->payment_id!==null||
+                $dr[0]->entry_type!=='DEBIT'||$dr[0]->reference_no!==$j->voucher_no||L::cents($dr[0]->debit)!==L::cents($j->amount)||L::cents($dr[0]->credit)!==0||
+                (int)$expenseLine->expense_id!==(int)$e->id||$expenseLine->expense_category!==$j->expense_category||
+                L::cents($expenseLine->credit)!==$expenseCredit||L::cents($expenseLine->debit)!==0||
+                ($margin>0&&(!$marginLine||L::cents($marginLine->credit)!==$margin))||($margin===0&&$marginLine)||
+                L::netForExpense($e->id)!==L::activeCents($e->id))$this->fail('reason','Ledger mismatch; reversal blocked.');
             $j->reversal_no='JVER-'.strtoupper(bin2hex(random_bytes(8)));$j->reversal_date=now('Asia/Kolkata')->toDateString();$j->reversal_reason=$d['reason'];
             $this->customerEntry($j,$c,true);$this->expenseEntry($j,true);
             DB::table('customer_expense_recovery_vouchers')->where('id',$journal)->update(['status'=>'REVERSED','reversal_no'=>$j->reversal_no,'reversal_date'=>$j->reversal_date,'reversal_reason'=>$d['reason'],'reversed_by'=>(string)($u->name??$u->id),'updated_at'=>now()]);
