@@ -138,6 +138,6 @@ try{
 }catch(Throwable $e){
  file_put_contents($file,$old,LOCK_EX);
  try{runCommand($root,['php','artisan','view:clear']);}catch(Throwable $ignored){}
- echo "AM291_STAGING_VIEW_ROLLED_BACK\n";throw $e;
+ echo "AM291_STAGING_VIEW_ROLLED_BACK\n";echo 'AM291_ROLLBACK_REASON '.preg_replace('/[^A-Za-z0-9 .:_-]/','',substr($e->getMessage(),0,240))."\n";throw $e;
 }
 echo "AM291_FINANCIAL_SERVICES_AND_DATABASE_UNCHANGED\n";
