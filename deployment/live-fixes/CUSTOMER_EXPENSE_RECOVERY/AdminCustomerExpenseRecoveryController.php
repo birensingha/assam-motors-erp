@@ -52,12 +52,12 @@ final class AdminCustomerExpenseRecoveryController extends Controller {
         DB::table('expense_recovery_ledger')->insert([
             'journal_id'=>$j->id,'expense_id'=>$j->expense_id,'expense_category'=>$j->expense_category,'expense_against'=>$j->expense_against,
             'entry_type'=>$reverse?'DEBIT':'CREDIT','entry_date'=>$date,'reference_no'=>$ref,
-            'debit'=>$reverse?$expenseCredit:0,'credit'=>$reverse?0:$expenseCredit,'created_at'=>now()
+            'debit'=>$reverse?L::money($expenseCredit):'0.00','credit'=>$reverse?'0.00':L::money($expenseCredit),'created_at'=>now()
         ]);
         if($margin>0)DB::table('expense_recovery_ledger')->insert([
             'journal_id'=>$j->id,'expense_id'=>$j->expense_id,'expense_category'=>'RECOVERY_MARGIN','expense_against'=>'OTHER_INCOME',
             'entry_type'=>$reverse?'MARGIN_DEBIT':'MARGIN_CREDIT','entry_date'=>$date,'reference_no'=>$ref,
-            'debit'=>$reverse?$margin:0,'credit'=>$reverse?0:$margin,'created_at'=>now()
+            'debit'=>$reverse?L::money($margin):'0.00','credit'=>$reverse?'0.00':L::money($margin),'created_at'=>now()
         ]);
     }
     public function store(Request $r) {
