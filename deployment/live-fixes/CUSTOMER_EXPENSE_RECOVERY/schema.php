@@ -13,9 +13,10 @@ if(!Schema::hasTable('customer_expense_recovery_vouchers'))Schema::create('custo
  $t->id();$t->string('voucher_no',40)->unique();$t->uuid('request_key')->unique();$t->date('entry_date')->index();
  $t->unsignedBigInteger('expense_id')->index();$t->string('expense_no',40);$t->string('expense_category',60);$t->string('expense_label',140);$t->string('expense_against',20);
  $t->unsignedBigInteger('customer_id')->index();$t->string('customer_name',255);$t->decimal('amount',12,2);$t->string('narration',1000);
- $t->string('tax_review_note',1000);$t->string('status',20)->index();$t->string('created_by',255);
+ $t->string('tax_review_note',1000);$t->decimal('expense_credit',12,2)->nullable();$t->decimal('recovery_margin',12,2)->nullable();$t->string('status',20)->index();$t->string('created_by',255);
  $t->string('reversal_no',40)->nullable()->unique();$t->date('reversal_date')->nullable();$t->string('reversal_reason',1000)->nullable();$t->string('reversed_by',255)->nullable();$t->timestamps();
 });
+if(Schema::hasTable('customer_expense_recovery_vouchers'))foreach(['expense_credit','recovery_margin'] as $col)if(!Schema::hasColumn('customer_expense_recovery_vouchers',$col))Schema::table('customer_expense_recovery_vouchers',function(Blueprint $t)use($col){$t->decimal($col,12,2)->nullable();});
 if(!Schema::hasTable('expense_recovery_ledger'))Schema::create('expense_recovery_ledger',function(Blueprint $t){
  $t->id();$t->unsignedBigInteger('journal_id');$t->unsignedBigInteger('expense_id')->index();$t->string('expense_category',60)->index();$t->string('expense_against',20);
  $t->string('entry_type',20);$t->date('entry_date')->index();$t->string('reference_no',40);$t->decimal('debit',12,2)->default(0);$t->decimal('credit',12,2)->default(0);$t->timestamp('created_at')->nullable();
