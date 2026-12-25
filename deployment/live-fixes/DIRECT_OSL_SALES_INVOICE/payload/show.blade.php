@@ -2,6 +2,34 @@
 @section('title',$inv->invoice_no.' · Direct OSL Invoice')
 @section('content')
 {{-- DIRECT_OSL_INVOICE_SHOW --}}
+@if(!empty($snapshotIssues))
+<div style="max-width:1240px;margin:auto">
+ <div class="page-head"><div><h1>{{ $inv->invoice_no }}</h1><p>Direct OSL Sale · Accounting recovery required</p></div><div class="actions"><a class="btn" href="{{ route('erp.sales-register.index') }}">Back to Sales Register</a></div></div>
+ @php $internalRecovery=$ledger->first(fn($entry)=>$entry->reference_type==='OSL_RECOVERY' && $entry->entry_type==='CREDIT'); @endphp
+ @if($internalRecovery && strtolower((string)$inv->status)==='reversed')
+ <div class="alert success"><strong>Internal accounting reversal posted.</strong> Reference {{ $internalRecovery->reference_no }} · Credit ₹{{ number_format((float)$internalRecovery->credit,2) }}. Original debit retained. Not a GST Credit Note; tax review remains pending.</div>
+ @else
+ <div class="alert danger"><strong>Original invoice snapshot incomplete.</strong> This invoice is visible for review only. Edit, print, payment and reversal controls are unavailable on this screen until original records are restored and reconciled.
+ <ul>@foreach($snapshotIssues as $issue)<li>{{ $issue }}</li>@endforeach</ul></div>
+ @endif
+ <div class="card section-gap">
+ <h2 class="section-title">Original invoice header</h2>
+ <p>Customer: {{ $inv->customer_name }} · Date: {{ $inv->invoice_date }} · Status: {{ strtoupper((string)$inv->status) }}</p>
+ <p>Grand total: ₹{{ number_format((float)$inv->grand_total,2) }} · Paid: ₹{{ number_format((float)$inv->paid_amount,2) }} · Due: ₹{{ number_format((float)$inv->balance_due,2) }}</p>
+ @if($creditNote)<p>Existing Credit Note: {{ $creditNote->credit_note_no }}. Do not issue another reversal.</p>@endif
+ </div>
+ <div class="card section-gap"><h2 class="section-title">Linked customer ledger (read only)</h2>
+ <table class="data-table"><thead><tr><th>Reference</th><th>Entry</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
+ @forelse($ledger as $entry)<tr><td>{{ $entry->reference_no }}</td><td>{{ $entry->entry_type }}</td><td>₹{{ number_format((float)$entry->debit,2) }}</td><td>₹{{ number_format((float)$entry->credit,2) }}</td></tr>
+ @empty<tr><td colspan="4">No linked ledger rows found.</td></tr>@endforelse
+ </tbody></table></div>
+ @if($internalRecovery && strtolower((string)$inv->status)==='reversed')
+ <p>Do not post another reversal. Original service details are unavailable; finance must review the original GST reporting separately.</p>
+ @else
+ <p>Finance recovery: restore the original vehicle and service snapshots from verified records or backup, then use the normal Credit Note workflow. Never recreate tax details from the total alone.</p>
+ @endif
+</div>
+@else
 <div style="max-width:1240px;margin:auto">
  <div class="page-head">
   <div><div class="breadcrumbs"><a href="{{ route('erp.sales-register.index') }}">Sales Register</a> / Invoice</div>
@@ -33,6 +61,7 @@
   <div class="form-grid header-grid">
    <div><span class="muted">Vehicle Registration</span><strong style="display:block">{{ $vehicle->vehicle_reg_no }}</strong><small>{{ trim(($vehicle->vehicle_make??'').' '.($vehicle->vehicle_model??'').' '.($vehicle->vehicle_variant??'')) }} · KM {{ $vehicle->odometer_km ?? '—' }}</small></div>
    <div><span class="muted">Customer</span><strong style="display:block">{{ $inv->customer_name }}</strong><small>{{ $inv->customer_phone ?: '—' }}</small></div>
+   <div><span class="muted">Invoice No.</span><strong style="display:block">{{ $inv->invoice_no }}</strong></div>
    <div><span class="muted">Invoice Date</span><strong style="display:block">{{ date('d-m-Y',strtotime($inv->invoice_date)) }}</strong></div>
    <div><span class="muted">Grand Total</span><strong style="display:block">₹{{ number_format((float)$inv->grand_total,2) }}</strong></div>
    <div><span class="muted">Paid / Due</span><strong style="display:block">₹{{ number_format((float)$inv->paid_amount,2) }} / ₹{{ number_format((float)$inv->balance_due,2) }}</strong></div>
@@ -75,4 +104,5 @@
    </tbody></table></div>
  </div>
 </div>
+@endif
 @endsection
