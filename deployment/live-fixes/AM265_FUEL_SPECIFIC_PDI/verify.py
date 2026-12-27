@@ -19,7 +19,7 @@ assert 'job_card_inspection' not in service
 assert 'job_card_inspection' not in controller
 assert 'am265_pdi_orders' in controller and 'am265_pdi_answers' in api
 assert "template_override" in controller and "override_reason" in controller
-assert "auth:sanctum" in (HERE / 'files/routes/am265-pdi-api.php').read_text()
+assert "prefix('staff/pdi')" in (HERE / 'files/routes/am265-pdi-api.php').read_text()
 for name in ['index', 'create', 'preview', 'store', 'show', 'assign', 'review', 'print']:
     assert f"'{name}'" in routes, name
 print('AM265_OFFLINE_CONTRACT_PASS')

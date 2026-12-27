@@ -94,9 +94,12 @@ if MARKER in existing_web or MARKER in existing_api:
     raise SystemExit('AM265_STOP_ROUTE_MARKER_ALREADY_PRESENT')
 
 web_include = "\n// AM265_FUEL_SPECIFIC_PDI — independent Customer PDI Sale routes.\nrequire_once __DIR__ . '/am265-pdi-web.php';\n"
-api_include = "\n// AM265_FUEL_SPECIFIC_PDI — native Staff PDI routes.\nrequire_once __DIR__ . '/am265-pdi-api.php';\n"
+api_anchor = "        Route::post('/staff/notifications/{notification}/opened', [StaffNotificationController::class, 'opened'])->whereNumber('notification');"
+if api_routes.is_file() and api_anchor not in existing_api:
+    raise SystemExit('AM265_STOP_NATIVE_API_AUTH_GROUP_ANCHOR_MISSING')
+api_include = "\n        // AM265_FUEL_SPECIFIC_PDI — included inside the existing authenticated native API group.\n        require_once __DIR__ . '/am265-pdi-api.php';\n"
 new_web = existing_web.rstrip() + web_include
-new_api = existing_api.rstrip() + api_include if api_routes.is_file() else None
+new_api = existing_api.replace(api_anchor, api_anchor + api_include, 1) if api_routes.is_file() else None
 
 for path in list(targets.values()) + [PKG / 'routes/am265-pdi-web.php', PKG / 'routes/am265-pdi-api.php']:
     php_lint(path)
