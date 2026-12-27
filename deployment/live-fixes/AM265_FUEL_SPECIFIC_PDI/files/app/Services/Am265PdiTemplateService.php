@@ -50,6 +50,16 @@ final class Am265PdiTemplateService
         return 'UNKNOWN';
     }
 
+    public static function vehicleCustomerId(object $vehicle): ?int
+    {
+        foreach (['customer_id', 'customerId', 'owner_customer_id', 'client_id'] as $column) {
+            if (isset($vehicle->{$column}) && is_numeric($vehicle->{$column}) && (int) $vehicle->{$column} > 0) {
+                return (int) $vehicle->{$column};
+            }
+        }
+        return null;
+    }
+
     public static function gasEquipped(object $vehicle): bool
     {
         $raw = strtolower(implode(' ', array_filter([
