@@ -9,6 +9,7 @@ service = (HERE / 'files/app/Services/Am265PdiTemplateService.php').read_text()
 controller = (HERE / 'files/app/Http/Controllers/Web/Am265PdiSaleController.php').read_text()
 api = (HERE / 'files/app/Http/Controllers/Api/V1/Am265PdiStaffController.php').read_text()
 routes = (HERE / 'files/routes/am265-pdi-web.php').read_text()
+api_routes = (HERE / 'files/routes/am265-pdi-api.php').read_text()
 
 assert migration.count("'code' => 'DIESEL'") == 1
 assert migration.count("'code' => 'PETROL_CNG'") == 1
@@ -18,8 +19,10 @@ assert 'job_card_inspection' not in migration
 assert 'job_card_inspection' not in service
 assert 'job_card_inspection' not in controller
 assert 'am265_pdi_orders' in controller and 'am265_pdi_answers' in api
+assert 'am265_pdi_photos' in api and 'Storage::disk' in api
 assert "template_override" in controller and "override_reason" in controller
-assert "prefix('staff/pdi')" in (HERE / 'files/routes/am265-pdi-api.php').read_text()
+assert "prefix('staff/pdi')" in api_routes
+assert "'photos'" in api_routes
 for name in ['index', 'create', 'preview', 'store', 'show', 'assign', 'review', 'print']:
     assert f"'{name}'" in routes, name
 print('AM265_OFFLINE_CONTRACT_PASS')

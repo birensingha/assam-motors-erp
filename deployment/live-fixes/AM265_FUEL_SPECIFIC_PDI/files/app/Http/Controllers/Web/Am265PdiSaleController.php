@@ -21,7 +21,7 @@ final class Am265PdiSaleController extends Controller
 
     private function vehicle(int $id): object
     {
-        foreach (['vehicles', 'customer_vehicles', 'am_customer_vehicles'] as $table) {
+        foreach (['customer_vehicles', 'am_customer_vehicles', 'vehicles'] as $table) {
             if (Schema::hasTable($table) && DB::table($table)->where('id', $id)->exists()) {
                 return DB::table($table)->where('id', $id)->first();
             }
@@ -41,6 +41,12 @@ final class Am265PdiSaleController extends Controller
 
     private function staffRows(): array
     {
+        $erpStaff = ErpAuthUser::query()->where('active', 1)->get()->filter(static function ($person): bool {
+            return $person->isStaff() && !$person->isAdmin();
+        })->values()->all();
+        if ($erpStaff) {
+            return $erpStaff;
+        }
         foreach (['users', 'staff'] as $table) {
             if (Schema::hasTable($table)) {
                 return DB::table($table)->limit(300)->get()->all();
@@ -67,11 +73,12 @@ final class Am265PdiSaleController extends Controller
             }
         }
         $vehicles = [];
-        foreach (['vehicles', 'customer_vehicles', 'am_customer_vehicles'] as $table) {
+        foreach (['customer_vehicles', 'am_customer_vehicles', 'vehicles'] as $table) {
             if (Schema::hasTable($table)) {
                 $vehicles = DB::table($table)->limit(1000)->get()->map(function ($vehicle) {
                     $vehicle->am265_label = $this->vehicleLabel($vehicle);
                     $vehicle->am265_fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
+                    $vehicle->am265_customer_id = Am265PdiTemplateService::vehicleCustomerId($vehicle);
                     return $vehicle;
                 })->all();
                 break;
@@ -109,6 +116,11 @@ final class Am265PdiSaleController extends Controller
             'inspector_id' => ['nullable', 'integer'],
         ]);
         $vehicle = $this->vehicle((int) $data['vehicle_id']);
+        $vehicleCustomerId = Am265PdiTemplateService::vehicleCustomerId($vehicle);
+        if ($vehicleCustomerId && !empty($data['customer_id']) && $vehicleCustomerId !== (int) $data['customer_id']) {
+            throw ValidationException::withMessages(['customer_id' => 'Selected vehicle does not belong to this customer.']);
+        }
+        $customerId = $vehicleCustomerId ?: (!empty($data['customer_id']) ? (int) $data['customer_id'] : null);
         $fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
         $automatic = Am265PdiTemplateService::templateCodeForFuel($fuel);
         $code = $data['template_override'] ?: $automatic;
@@ -122,11 +134,11 @@ final class Am265PdiSaleController extends Controller
         abort_unless($template, 422, 'Selected PDI template is not active.');
         $actor = (int) $request->user()->id;
 
-        $orderId = DB::transaction(function () use ($data, $vehicle, $fuel, $automatic, $code, $template, $actor) {
+        $orderId = DB::transaction(function () use ($data, $vehicle, $customerId, $fuel, $automatic, $code, $template, $actor) {
             $orderNo = 'PDI-' . now()->format('ymdHis') . '-' . strtoupper(Str::random(4));
             $id = DB::table('am265_pdi_orders')->insertGetId([
                 'order_no' => $orderNo,
-                'customer_id' => $data['customer_id'] ?? null,
+                'customer_id' => $customerId,
                 'vehicle_id' => $vehicle->id,
                 'source_sale_id' => $data['source_sale_id'] ?? null,
                 'delivery_condition' => $data['delivery_condition'],
@@ -181,6 +193,8 @@ final class Am265PdiSaleController extends Controller
     {
         $this->admin($request);
         $data = $request->validate(['inspector_id' => ['required', 'integer']]);
+        $staff = ErpAuthUser::query()->whereKey($data['inspector_id'])->where('active', 1)->first();
+        abort_unless($staff && $staff->isStaff() && !$staff->isAdmin(), 422, 'Select an active Staff user.');
         DB::table('am265_pdi_orders')->where('id', $order)->update([
             'inspector_id' => $data['inspector_id'],
             'status' => 'ASSIGNED', 'updated_at' => now(),
