@@ -90,6 +90,10 @@ if MODE == 'rollback':
     if saved_nav_path:
         current_paths.append(ROOT / saved_nav_path)
     current_paths += [targets[key] for key in FILES]
+    # Run #11 was installed before the Job Card migration was added. Accept that
+    # older manifest shape so the guarded rollback can safely upgrade the package.
+    if len(expected) == len(current_paths) - 1:
+        current_paths = [path for path in current_paths if path != targets['database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php']]
     current = [digest(path) if path.is_file() else 'MISSING' for path in current_paths]
     if current != expected:
         raise SystemExit('AM265_STOP_LATER_EDITS_OR_MISSING_FILES_MANUAL_REVIEW')
