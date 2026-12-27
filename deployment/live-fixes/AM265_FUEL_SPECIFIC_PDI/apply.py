@@ -19,6 +19,7 @@ FILES = {
     'app/Http/Controllers/Web/Am265PdiSaleController.php': 'app/Http/Controllers/Web/Am265PdiSaleController.php',
     'app/Http/Controllers/Api/V1/Am265PdiStaffController.php': 'app/Http/Controllers/Api/V1/Am265PdiStaffController.php',
     'database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php': 'database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php',
+    'database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php': 'database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php',
     'routes/am265-pdi-web.php': 'routes/am265-pdi-web.php',
     'routes/am265-pdi-api.php': 'routes/am265-pdi-api.php',
     'resources/views/pdi-sale/index.blade.php': 'resources/views/pdi-sale/index.blade.php',
@@ -170,6 +171,7 @@ try:
     if nav_new != existing_nav:
         atomic(nav_path, nav_new); applied.append(nav_path)
     run(['php', 'artisan', 'migrate', '--path=database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php', '--force'], timeout=180)
+    run(['php', 'artisan', 'migrate', '--path=database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php', '--force'], timeout=180)
     run(['php', 'artisan', 'route:clear'])
     run(['php', 'artisan', 'view:clear'])
     route_list = run(['php', 'artisan', 'route:list'])
