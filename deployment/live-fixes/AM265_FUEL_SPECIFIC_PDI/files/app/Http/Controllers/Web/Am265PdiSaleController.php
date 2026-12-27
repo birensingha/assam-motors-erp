@@ -1,0 +1,227 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\ErpAuthUser;
+use App\Services\Am265PdiTemplateService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+final class Am265PdiSaleController extends Controller
+{
+    private function admin(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user instanceof ErpAuthUser && $user->active && $user->isAdmin(), 403, 'Owner/Admin permission required.');
+    }
+
+    private function vehicle(int $id): object
+    {
+        foreach (['vehicles', 'customer_vehicles', 'am_customer_vehicles'] as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->where('id', $id)->exists()) {
+                return DB::table($table)->where('id', $id)->first();
+            }
+        }
+        abort(404, 'Customer vehicle not found.');
+    }
+
+    private function vehicleLabel(object $vehicle): string
+    {
+        return trim(implode(' ', array_filter([
+            $vehicle->registration_no ?? $vehicle->vehicle_no ?? $vehicle->reg_no ?? null,
+            $vehicle->make ?? $vehicle->brand ?? null,
+            $vehicle->model ?? null,
+            $vehicle->variant ?? null,
+        ]))) ?: 'Vehicle #' . ($vehicle->id ?? '');
+    }
+
+    private function staffRows(): array
+    {
+        foreach (['users', 'staff'] as $table) {
+            if (Schema::hasTable($table)) {
+                return DB::table($table)->limit(300)->get()->all();
+            }
+        }
+        return [];
+    }
+
+    public function index(Request $request)
+    {
+        $this->admin($request);
+        $orders = DB::table('am265_pdi_orders')->orderByDesc('id')->paginate(25);
+        return view('pdi-sale.index', compact('orders'));
+    }
+
+    public function create(Request $request)
+    {
+        $this->admin($request);
+        $customers = [];
+        foreach (['customers', 'am_customers'] as $table) {
+            if (Schema::hasTable($table)) {
+                $customers = DB::table($table)->limit(500)->get()->all();
+                break;
+            }
+        }
+        $vehicles = [];
+        foreach (['vehicles', 'customer_vehicles', 'am_customer_vehicles'] as $table) {
+            if (Schema::hasTable($table)) {
+                $vehicles = DB::table($table)->limit(1000)->get()->map(function ($vehicle) {
+                    $vehicle->am265_label = $this->vehicleLabel($vehicle);
+                    $vehicle->am265_fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
+                    return $vehicle;
+                })->all();
+                break;
+            }
+        }
+        return view('pdi-sale.create', compact('customers', 'vehicles'));
+    }
+
+    public function preview(Request $request)
+    {
+        $this->admin($request);
+        $vehicle = $this->vehicle((int) $request->query('vehicle_id'));
+        $fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
+        $code = Am265PdiTemplateService::templateCodeForFuel($fuel);
+        $template = $code ? Am265PdiTemplateService::findActive($code) : null;
+        return response()->json([
+            'fuel' => $fuel,
+            'template_code' => $code,
+            'template_name' => $template?->name,
+            'manual_review_required' => !$template,
+            'message' => $template ? 'Automatic template selected.' : 'Hybrid/unknown fuel: select an authorized template and record a reason.',
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $this->admin($request);
+        $data = $request->validate([
+            'customer_id' => ['nullable', 'integer'],
+            'vehicle_id' => ['required', 'integer'],
+            'source_sale_id' => ['nullable', 'integer'],
+            'delivery_condition' => ['required', 'in:NEW,USED'],
+            'template_override' => ['nullable', 'in:DIESEL,PETROL_CNG,EV'],
+            'override_reason' => ['nullable', 'string', 'max:1000'],
+            'inspector_id' => ['nullable', 'integer'],
+        ]);
+        $vehicle = $this->vehicle((int) $data['vehicle_id']);
+        $fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
+        $automatic = Am265PdiTemplateService::templateCodeForFuel($fuel);
+        $code = $data['template_override'] ?: $automatic;
+        if (!$code) {
+            throw ValidationException::withMessages(['template_override' => 'Hybrid/unknown fuel requires an authorized template override and reason.']);
+        }
+        if ($data['template_override'] && $data['template_override'] !== $automatic && strlen(trim((string) ($data['override_reason'] ?? ''))) < 10) {
+            throw ValidationException::withMessages(['override_reason' => 'Please record why the automatic fuel mapping was overridden.']);
+        }
+        $template = Am265PdiTemplateService::findActive($code);
+        abort_unless($template, 422, 'Selected PDI template is not active.');
+        $actor = (int) $request->user()->id;
+
+        $orderId = DB::transaction(function () use ($data, $vehicle, $fuel, $automatic, $code, $template, $actor) {
+            $orderNo = 'PDI-' . now()->format('ymdHis') . '-' . strtoupper(Str::random(4));
+            $id = DB::table('am265_pdi_orders')->insertGetId([
+                'order_no' => $orderNo,
+                'customer_id' => $data['customer_id'] ?? null,
+                'vehicle_id' => $vehicle->id,
+                'source_sale_id' => $data['source_sale_id'] ?? null,
+                'delivery_condition' => $data['delivery_condition'],
+                'template_id' => $template->id,
+                'template_code' => $code,
+                'template_version' => $template->version,
+                'vehicle_fuel_snapshot' => $fuel,
+                'vehicle_label_snapshot' => $this->vehicleLabel($vehicle),
+                'transmission_snapshot' => $vehicle->transmission ?? $vehicle->transmission_type ?? null,
+                'override_reason' => ($data['template_override'] ?? null) && $automatic !== $code ? $data['override_reason'] : null,
+                'override_by' => ($data['template_override'] ?? null) && $automatic !== $code ? $actor : null,
+                'override_at' => ($data['template_override'] ?? null) && $automatic !== $code ? now() : null,
+                'status' => $data['inspector_id'] ?? null ? 'ASSIGNED' : 'DRAFT',
+                'inspector_id' => $data['inspector_id'] ?? null,
+                'created_by' => $actor,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $points = Am265PdiTemplateService::points($template, Am265PdiTemplateService::gasEquipped($vehicle));
+            $rows = [];
+            foreach ($points as $point) {
+                $rows[] = [
+                    'pdi_order_id' => $id,
+                    'point_key' => $point['key'], 'point_label' => $point['label'],
+                    'category' => $point['category'] ?? null, 'required' => $point['required'] ?? true,
+                    'status' => 'NOT_TESTED', 'point_snapshot' => json_encode($point, JSON_UNESCAPED_UNICODE),
+                    'created_at' => now(), 'updated_at' => now(),
+                ];
+            }
+            DB::table('am265_pdi_answers')->insert($rows);
+            DB::table('am265_pdi_template_audit')->insert([
+                'pdi_order_id' => $id, 'event' => $automatic === $code ? 'AUTO_SELECTED' : 'OVERRIDE_SELECTED',
+                'from_template_code' => $automatic, 'to_template_code' => $code,
+                'reason' => ($data['template_override'] ?? null) ? ($data['override_reason'] ?? null) : 'Fuel-based automatic selection',
+                'actor_id' => $actor, 'context_json' => json_encode(['fuel' => $fuel]), 'created_at' => now(),
+            ]);
+            return $id;
+        });
+        return redirect()->route('erp.am265.pdi-sale.show', $orderId)->with('status', 'PDI Sale order created with automatic checklist.');
+    }
+
+    public function show(Request $request, int $order)
+    {
+        $this->admin($request);
+        $pdi = DB::table('am265_pdi_orders')->where('id', $order)->first();
+        abort_unless($pdi, 404);
+        $answers = DB::table('am265_pdi_answers')->where('pdi_order_id', $order)->orderBy('id')->get();
+        $staff = $this->staffRows();
+        return view('pdi-sale.show', compact('pdi', 'answers', 'staff'));
+    }
+
+    public function assign(Request $request, int $order)
+    {
+        $this->admin($request);
+        $data = $request->validate(['inspector_id' => ['required', 'integer']]);
+        DB::table('am265_pdi_orders')->where('id', $order)->update([
+            'inspector_id' => $data['inspector_id'],
+            'status' => 'ASSIGNED', 'updated_at' => now(),
+        ]);
+        return back()->with('status', 'Staff inspector assigned.');
+    }
+
+    public function review(Request $request, int $order)
+    {
+        $this->admin($request);
+        $data = $request->validate([
+            'decision' => ['required', 'in:APPROVED,REJECTED,NEEDS_ATTENTION'],
+            'review_notes' => ['nullable', 'string', 'max:3000'],
+            'recommendation' => ['nullable', 'in:READY_FOR_DELIVERY,DELIVERY_WITH_ATTENTION,HOLD_FOR_REPAIR,NOT_RECOMMENDED'],
+        ]);
+        $pdi = DB::table('am265_pdi_orders')->where('id', $order)->first();
+        abort_unless($pdi, 404);
+        abort_if($pdi->status !== 'SUBMITTED', 422, 'Staff must submit the PDI before Admin Review.');
+        $actor = (int) $request->user()->id;
+        DB::table('am265_pdi_orders')->where('id', $order)->update([
+            'status' => $data['decision'] === 'APPROVED' ? 'APPROVED' : ($data['decision'] === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW'),
+            'reviewed_by' => $actor, 'reviewed_at' => now(), 'review_notes' => $data['review_notes'] ?? null,
+            'recommendation' => $data['recommendation'] ?? null, 'updated_at' => now(),
+        ]);
+        return back()->with('status', 'Admin review saved.');
+    }
+
+    public function print(Request $request, int $order)
+    {
+        $this->admin($request);
+        $pdi = DB::table('am265_pdi_orders')->where('id', $order)->first();
+        abort_unless($pdi, 404);
+        $answers = DB::table('am265_pdi_answers')->where('pdi_order_id', $order)->orderBy('id')->get();
+        $photos = Schema::hasTable('am265_pdi_photos') ? DB::table('am265_pdi_photos')->where('pdi_order_id', $order)->get() : collect();
+        $data = compact('pdi', 'answers', 'photos');
+        if (class_exists('Barryvdh\\DomPDF\\Facade\\Pdf')) {
+            $pdf = app('dompdf.wrapper')->loadView('pdi-sale.print', $data)->setPaper('a4');
+            $hash = hash('sha256', $pdf->output());
+            DB::table('am265_pdi_orders')->where('id', $order)->update(['report_hash' => $hash, 'updated_at' => now()]);
+            return $pdf->download(($pdi->order_no ?? 'PDI') . '.pdf');
+        }
+        return response()->view('pdi-sale.print', $data)->header('Content-Disposition', 'inline; filename="' . ($pdi->order_no ?? 'PDI') . '.html"');
+    }
+}
