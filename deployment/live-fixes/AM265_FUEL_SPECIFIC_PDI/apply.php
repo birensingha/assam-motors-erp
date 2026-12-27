@@ -29,8 +29,8 @@ $files = [
 $web = $root . '/routes/web.php';
 $api = $root . '/routes/api.php';
 $navCandidates = [
-    $root . '/resources/views/layouts/new-admin.blade.php',
     $root . '/resources/views/layouts/erp.blade.php',
+    $root . '/resources/views/layouts/new-admin.blade.php',
     $root . '/resources/views/layouts/partials/sidebar.blade.php',
     $root . '/resources/views/layouts/sidebar.blade.php',
     $root . '/resources/views/partials/sidebar.blade.php',
