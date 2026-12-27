@@ -19,6 +19,7 @@ $files = [
     'app/Http/Controllers/Web/Am265PdiSaleController.php',
     'app/Http/Controllers/Api/V1/Am265PdiStaffController.php',
     $migration,
+    'database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php',
     'routes/am265-pdi-web.php',
     'routes/am265-pdi-api.php',
     'resources/views/pdi-sale/index.blade.php',
