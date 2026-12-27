@@ -10,6 +10,8 @@ controller = (HERE / 'files/app/Http/Controllers/Web/Am265PdiSaleController.php'
 api = (HERE / 'files/app/Http/Controllers/Api/V1/Am265PdiStaffController.php').read_text()
 routes = (HERE / 'files/routes/am265-pdi-web.php').read_text()
 api_routes = (HERE / 'files/routes/am265-pdi-api.php').read_text()
+installer_php = (HERE / 'apply.php').read_text()
+installer_py = (HERE / 'apply.py').read_text()
 
 assert migration.count("'code' => 'DIESEL'") == 1
 assert migration.count("'code' => 'PETROL_CNG'") == 1
@@ -23,6 +25,7 @@ assert 'am265_pdi_photos' in api and 'Storage::disk' in api
 assert "template_override" in controller and "override_reason" in controller
 assert "prefix('staff/pdi')" in api_routes
 assert "'photos'" in api_routes
+assert 'erp.am265.pdi-sale.index' in installer_php and 'erp.am265.pdi-sale.index' in installer_py
 for name in ['index', 'create', 'preview', 'store', 'show', 'assign', 'review', 'print']:
     assert f"'{name}'" in routes, name
 print('AM265_OFFLINE_CONTRACT_PASS')

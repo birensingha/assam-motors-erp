@@ -28,6 +28,16 @@ $files = [
 ];
 $web = $root . '/routes/web.php';
 $api = $root . '/routes/api.php';
+$navCandidates = [
+    $root . '/resources/views/layouts/new-admin.blade.php',
+    $root . '/resources/views/layouts/erp.blade.php',
+    $root . '/resources/views/layouts/partials/sidebar.blade.php',
+    $root . '/resources/views/layouts/sidebar.blade.php',
+    $root . '/resources/views/partials/sidebar.blade.php',
+    $root . '/resources/views/admin/partials/sidebar.blade.php',
+];
+$navPath = null;
+foreach ($navCandidates as $candidate) if (is_file($candidate)) { $navPath = $candidate; break; }
 
 function stop265(string $message): never { fwrite(STDERR, "AM265_STOP_{$message}\n"); exit(2); }
 function content265(string $path): string { $value = @file_get_contents($path); if ($value === false) stop265('READ_FAILED_' . basename($path)); return $value; }
@@ -37,6 +47,7 @@ function copy265(string $from, string $to): void { if (!is_dir(dirname($to))) @m
 
 if (basename($root) !== 'assam-erp-staging' || !is_file($root . '/artisan')) stop265('NOT_EXPECTED_STAGING_LARAVEL_ROOT');
 if (!is_file($web)) stop265('WEB_ROUTES_MISSING');
+if (!$navPath) stop265('ADMIN_NAV_FILE_MISSING');
 foreach ($files as $file) if (!is_file($package . '/' . $file)) stop265('PACKAGE_SOURCE_MISSING_' . $file);
 
 if ($mode === 'rollback') {
@@ -44,11 +55,14 @@ if ($mode === 'rollback') {
     $expected = array_values(array_filter(explode("\n", trim(content265($manifest))), 'strlen'));
     $currentPaths = [$web];
     if (is_file($api) && is_file($backup . '/api.php.before')) $currentPaths[] = $api;
+    $savedNavPath = is_file($backup . '/nav.path') ? trim(content265($backup . '/nav.path')) : '';
+    if ($savedNavPath !== '') $currentPaths[] = $root . '/' . $savedNavPath;
     foreach ($files as $file) $currentPaths[] = $root . '/' . $file;
     $actual = array_map(static fn(string $path): string => is_file($path) ? hash265($path) : 'MISSING', $currentPaths);
     if ($expected !== $actual) stop265('LATER_EDITS_OR_MISSING_FILES_MANUAL_REVIEW');
     copy265($backup . '/web.php.before', $web);
     if (is_file($api) && is_file($backup . '/api.php.before')) copy265($backup . '/api.php.before', $api);
+    if ($savedNavPath !== '' && is_file($backup . '/nav.before')) copy265($backup . '/nav.before', $root . '/' . $savedNavPath);
     foreach ($files as $file) @unlink($root . '/' . $file);
     echo "AM265_ROUTES_RESTORED\nAM265_TABLES_AND_PDI_EVIDENCE_RETAINED\n";
     exit(0);
@@ -56,6 +70,17 @@ if ($mode === 'rollback') {
 
 $existingWeb = content265($web);
 $existingApi = is_file($api) ? content265($api) : '';
+$existingNav = content265($navPath);
+$navNew = $existingNav;
+if (!str_contains($existingNav, "erp.am265.pdi-sale.index")) {
+    $matches = [];
+    preg_match_all('/<a\b[^>]*route\([\'\"]erp\.attendance[\'\"]\)[^>]*>.*?<\/a>/is', $existingNav, $matches);
+    if (count($matches[0] ?? []) !== 1) stop265('ADMIN_NAV_ATTENDANCE_ANCHOR_MISSING');
+    $clone = str_replace('erp.attendance', 'erp.am265.pdi-sale.index', $matches[0][0]);
+    $clone = preg_replace('/Attendance/i', 'PDI Sale', $clone, 1);
+    $navNew = str_replace($matches[0][0], $matches[0][0] . "\n" . $clone, $existingNav, $count);
+    if ($count !== 1) stop265('ADMIN_NAV_LINK_INJECTION_FAILED');
+}
 if (is_dir($backup) || array_filter($files, static fn(string $file): bool => is_file($root . '/' . $file))) stop265('COLLISION_OR_ALREADY_INSTALLED');
 if (str_contains($existingWeb, $marker) || str_contains($existingApi, $marker)) stop265('ROUTE_MARKER_ALREADY_PRESENT');
 $apiAnchor = "        Route::post('/staff/notifications/{notification}/opened', [StaffNotificationController::class, 'opened'])->whereNumber('notification');";
@@ -70,6 +95,7 @@ if ($mode === 'check') {
 if (!is_dir($backup)) stop265('BACKUP_CREATE_FAILED');
 copy265($web, $backup . '/web.php.before');
 if (is_file($api)) copy265($api, $backup . '/api.php.before');
+if ($navNew !== $existingNav) { copy265($navPath, $backup . '/nav.before'); put265($backup . '/nav.path', ltrim(str_replace($root, '', $navPath), DIRECTORY_SEPARATOR) . "\n"); }
 $applied = [];
 try {
     foreach ($files as $file) { copy265($package . '/' . $file, $root . '/' . $file); $applied[] = $root . '/' . $file; }
@@ -80,12 +106,14 @@ try {
         if ($count !== 1) stop265('API_ROUTE_INJECTION_FAILED');
         put265($api, $apiNew); $applied[] = $api;
     }
-    $paths = [$web]; if (is_file($api)) $paths[] = $api; foreach ($files as $file) $paths[] = $root . '/' . $file;
+    if ($navNew !== $existingNav) { put265($navPath, $navNew); $applied[] = $navPath; }
+    $paths = [$web]; if (is_file($api)) $paths[] = $api; if ($navNew !== $existingNav) $paths[] = $navPath; foreach ($files as $file) $paths[] = $root . '/' . $file;
     put265($manifest, implode("\n", array_map('hash265', $paths)) . "\n"); @chmod($manifest, 0600);
     echo "AM265_PHP_FALLBACK_INSTALLED\nAM265_TEMPLATES=DIESEL,PETROL_CNG,EV\nAM265_EV_POINTS=50\n";
 } catch (Throwable $e) {
     put265($web, $existingWeb);
     if (is_file($api)) put265($api, $existingApi);
-    foreach ($applied as $path) if ($path !== $web && $path !== $api) @unlink($path);
+    if ($navNew !== $existingNav) put265($navPath, $existingNav);
+    foreach ($applied as $path) if ($path !== $web && $path !== $api && $path !== $navPath) @unlink($path);
     throw $e;
 }

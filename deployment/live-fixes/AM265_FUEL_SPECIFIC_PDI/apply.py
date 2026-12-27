@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AM265 guarded staging installer for the independent fuel-specific PDI Sale flow."""
 from __future__ import annotations
-import hashlib, os, shutil, subprocess, sys, tempfile
+import hashlib, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else ''
@@ -63,6 +63,18 @@ api_routes = ROOT / 'routes/api.php'
 if not web_routes.is_file():
     raise SystemExit('AM265_STOP_WEB_ROUTES_MISSING')
 
+nav_candidates = [
+    ROOT / 'resources/views/layouts/new-admin.blade.php',
+    ROOT / 'resources/views/layouts/erp.blade.php',
+    ROOT / 'resources/views/layouts/partials/sidebar.blade.php',
+    ROOT / 'resources/views/layouts/sidebar.blade.php',
+    ROOT / 'resources/views/partials/sidebar.blade.php',
+    ROOT / 'resources/views/admin/partials/sidebar.blade.php',
+]
+nav_path = next((path for path in nav_candidates if path.is_file()), None)
+if nav_path is None:
+    raise SystemExit('AM265_STOP_ADMIN_NAV_FILE_MISSING')
+
 targets = {key: ROOT / value for key, value in FILES.items()}
 sources = {key: PKG / key for key in FILES}
 if not all(path.is_file() for path in sources.values()):
@@ -72,12 +84,19 @@ if MODE == 'rollback':
     if not MANIFEST.is_file() or not (BACKUP / 'web.php.before').is_file():
         raise SystemExit('AM265_STOP_NO_ROLLBACK_MANIFEST')
     expected = MANIFEST.read_text().splitlines()
-    current = [digest(web_routes)] + ([digest(api_routes)] if api_routes.is_file() else []) + [digest(targets[key]) if targets[key].is_file() else 'MISSING' for key in FILES]
+    saved_nav_path = (BACKUP / 'nav.path').read_text().strip() if (BACKUP / 'nav.path').is_file() else ''
+    current_paths = [web_routes] + ([api_routes] if api_routes.is_file() else [])
+    if saved_nav_path:
+        current_paths.append(ROOT / saved_nav_path)
+    current_paths += [targets[key] for key in FILES]
+    current = [digest(path) if path.is_file() else 'MISSING' for path in current_paths]
     if current != expected:
         raise SystemExit('AM265_STOP_LATER_EDITS_OR_MISSING_FILES_MANUAL_REVIEW')
     atomic(web_routes, read(BACKUP / 'web.php.before'))
     if api_routes.is_file() and (BACKUP / 'api.php.before').is_file():
         atomic(api_routes, read(BACKUP / 'api.php.before'))
+    if saved_nav_path and (BACKUP / 'nav.before').is_file():
+        atomic(ROOT / saved_nav_path, read(BACKUP / 'nav.before'))
     for path in targets.values():
         path.unlink(missing_ok=True)
     run(['php', 'artisan', 'route:clear'])
@@ -90,6 +109,16 @@ if BACKUP.exists() or any(path.exists() for path in targets.values()):
     raise SystemExit('AM265_STOP_COLLISION_OR_ALREADY_INSTALLED')
 existing_web = read(web_routes)
 existing_api = read(api_routes) if api_routes.is_file() else ''
+existing_nav = read(nav_path)
+nav_new = existing_nav
+if "erp.am265.pdi-sale.index" not in existing_nav:
+    matches = list(re.finditer(r'<a\b[^>]*route\([\'\"]erp\.attendance[\'\"]\)[^>]*>[\s\S]*?</a>', existing_nav, re.I))
+    if len(matches) != 1:
+        raise SystemExit('AM265_STOP_ADMIN_NAV_ATTENDANCE_ANCHOR_MISSING')
+    anchor = matches[0].group(0)
+    clone = anchor.replace('erp.attendance', 'erp.am265.pdi-sale.index')
+    clone = re.sub(r'Attendance', 'PDI Sale', clone, count=1, flags=re.I)
+    nav_new = existing_nav[:matches[0].end()] + '\n' + clone + existing_nav[matches[0].end():]
 if MARKER in existing_web or MARKER in existing_api:
     raise SystemExit('AM265_STOP_ROUTE_MARKER_ALREADY_PRESENT')
 
@@ -126,6 +155,9 @@ os.chmod(BACKUP, 0o700)
 shutil.copy2(web_routes, BACKUP / 'web.php.before')
 if api_routes.is_file():
     shutil.copy2(api_routes, BACKUP / 'api.php.before')
+if nav_new != existing_nav:
+    shutil.copy2(nav_path, BACKUP / 'nav.before')
+    (BACKUP / 'nav.path').write_text(str(nav_path.relative_to(ROOT)) + '\n')
 applied: list[Path] = []
 try:
     for key, path in targets.items():
@@ -133,6 +165,8 @@ try:
     atomic(web_routes, new_web); applied.append(web_routes)
     if api_routes.is_file() and new_api is not None:
         atomic(api_routes, new_api); applied.append(api_routes)
+    if nav_new != existing_nav:
+        atomic(nav_path, nav_new); applied.append(nav_path)
     run(['php', 'artisan', 'migrate', '--path=database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php', '--force'], timeout=180)
     run(['php', 'artisan', 'route:clear'])
     run(['php', 'artisan', 'view:clear'])
@@ -140,7 +174,10 @@ try:
     for required in ['erp/am265/pdi-sale', 'api/v1/staff/pdi']:
         if required not in route_list:
             raise RuntimeError('AM265_ROUTE_NOT_REGISTERED: ' + required)
-    ordered = [web_routes] + ([api_routes] if api_routes.is_file() else []) + [targets[key] for key in FILES]
+    ordered = [web_routes] + ([api_routes] if api_routes.is_file() else [])
+    if nav_new != existing_nav:
+        ordered.append(nav_path)
+    ordered += [targets[key] for key in FILES]
     MANIFEST.write_text('\n'.join(digest(path) for path in ordered) + '\n')
     os.chmod(MANIFEST, 0o600)
 except BaseException:
@@ -149,6 +186,8 @@ except BaseException:
             atomic(path, existing_web)
         elif api_routes.is_file() and path == api_routes:
             atomic(path, existing_api)
+        elif path == nav_path:
+            atomic(path, existing_nav)
         else:
             path.unlink(missing_ok=True)
     subprocess.run(['php', 'artisan', 'route:clear'], cwd=ROOT, capture_output=True)
