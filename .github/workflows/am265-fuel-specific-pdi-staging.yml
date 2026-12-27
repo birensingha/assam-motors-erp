@@ -32,6 +32,7 @@ jobs:
           set -euo pipefail
           python3 -m py_compile deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/apply.py
           python3 deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/verify.py
+          php -l deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/apply.php
           php -l deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/files/app/Http/Controllers/Web/Am265PdiSaleController.php
           php -l deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/files/app/Http/Controllers/Api/V1/Am265PdiStaffController.php
           php -l deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/files/database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php
@@ -69,7 +70,7 @@ jobs:
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM265_DEPLOY"'
           "${SCP[@]}" -r deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/. "$REMOTE:~/AM265_DEPLOY/"
-          "${SSH[@]}" "$REMOTE" "set -e; P=\$HOME/AM265_DEPLOY; PY=\$(command -v python3 || command -v python || true); PHP=\$(command -v php || true); test -n \"\$PY\" || { echo AM265_STOP_PYTHON_MISSING; exit 127; }; test -n \"\$PHP\" || { echo AM265_STOP_PHP_MISSING; exit 127; }; echo AM265_REMOTE_PYTHON=\"\$PY\"; echo AM265_REMOTE_PHP=\"\$PHP\"; if test -f '$ROOT/storage/app/am-backups/AM265_FUEL_SPECIFIC_PDI/sha256.txt'; then \"\$PY\" \"\$P/apply.py\" rollback '$ROOT' || true; fi; \"\$PY\" \"\$P/apply.py\" check '$ROOT'; \"\$PY\" \"\$P/apply.py\" apply '$ROOT'; cd '$ROOT'; \"\$PHP\" artisan route:list --path=erp/pdi-sale; \"\$PHP\" artisan route:list --path=api/v1/staff/pdi"
+          "${SSH[@]}" "$REMOTE" "set -e; P=\$HOME/AM265_DEPLOY; PHP=\$(command -v php || true); test -n \"\$PHP\" || { echo AM265_STOP_PHP_MISSING; exit 127; }; echo AM265_REMOTE_PHP=\"\$PHP\"; if test -f '$ROOT/storage/app/am-backups/AM265_FUEL_SPECIFIC_PDI/sha256.txt'; then \"\$PHP\" \"\$P/apply.php\" rollback '$ROOT' || true; fi; \"\$PHP\" \"\$P/apply.php\" check '$ROOT'; if ! { \"\$PHP\" \"\$P/apply.php\" apply '$ROOT'; cd '$ROOT'; \"\$PHP\" artisan migrate --path=database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php --force; \"\$PHP\" artisan optimize:clear; \"\$PHP\" artisan route:list --path=erp/pdi-sale; \"\$PHP\" artisan route:list --path=api/v1/staff/pdi; }; then \"\$PHP\" \"\$P/apply.php\" rollback '$ROOT' || true; exit 1; fi"
       - name: Staging login availability
         shell: bash
         run: |

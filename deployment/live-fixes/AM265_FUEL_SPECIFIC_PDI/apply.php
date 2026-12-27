@@ -1,0 +1,91 @@
+<?php
+/** AM265 guarded PHP fallback installer for Hostinger environments without Python. */
+declare(strict_types=1);
+
+$mode = $argv[1] ?? '';
+$root = isset($argv[2]) ? realpath($argv[2]) : false;
+if (!in_array($mode, ['check', 'apply', 'rollback'], true) || !$root) {
+    fwrite(STDERR, "Usage: php apply.php check|apply|rollback STAGING_ROOT\n");
+    exit(2);
+}
+$root = rtrim($root, DIRECTORY_SEPARATOR);
+$package = __DIR__ . '/files';
+$marker = 'AM265_FUEL_SPECIFIC_PDI';
+$backup = $root . '/storage/app/am-backups/AM265_FUEL_SPECIFIC_PDI';
+$manifest = $backup . '/sha256.txt';
+$migration = 'database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php';
+$files = [
+    'app/Services/Am265PdiTemplateService.php',
+    'app/Http/Controllers/Web/Am265PdiSaleController.php',
+    'app/Http/Controllers/Api/V1/Am265PdiStaffController.php',
+    $migration,
+    'routes/am265-pdi-web.php',
+    'routes/am265-pdi-api.php',
+    'resources/views/pdi-sale/index.blade.php',
+    'resources/views/pdi-sale/create.blade.php',
+    'resources/views/pdi-sale/show.blade.php',
+    'resources/views/pdi-sale/print.blade.php',
+];
+$web = $root . '/routes/web.php';
+$api = $root . '/routes/api.php';
+
+function stop265(string $message): never { fwrite(STDERR, "AM265_STOP_{$message}\n"); exit(2); }
+function content265(string $path): string { $value = @file_get_contents($path); if ($value === false) stop265('READ_FAILED_' . basename($path)); return $value; }
+function put265(string $path, string $value): void { if (@file_put_contents($path, $value) === false) stop265('WRITE_FAILED_' . basename($path)); }
+function hash265(string $path): string { return hash_file('sha256', $path) ?: 'MISSING'; }
+function copy265(string $from, string $to): void { if (!is_dir(dirname($to))) @mkdir(dirname($to), 0775, true); if (!@copy($from, $to)) stop265('COPY_FAILED_' . basename($to)); }
+
+if (basename($root) !== 'assam-erp-staging' || !is_file($root . '/artisan')) stop265('NOT_EXPECTED_STAGING_LARAVEL_ROOT');
+if (!is_file($web)) stop265('WEB_ROUTES_MISSING');
+foreach ($files as $file) if (!is_file($package . '/' . $file)) stop265('PACKAGE_SOURCE_MISSING_' . $file);
+
+if ($mode === 'rollback') {
+    if (!is_file($manifest) || !is_file($backup . '/web.php.before')) stop265('NO_ROLLBACK_MANIFEST');
+    $expected = array_values(array_filter(explode("\n", trim(content265($manifest))), 'strlen'));
+    $currentPaths = [$web];
+    if (is_file($api) && is_file($backup . '/api.php.before')) $currentPaths[] = $api;
+    foreach ($files as $file) $currentPaths[] = $root . '/' . $file;
+    $actual = array_map(static fn(string $path): string => is_file($path) ? hash265($path) : 'MISSING', $currentPaths);
+    if ($expected !== $actual) stop265('LATER_EDITS_OR_MISSING_FILES_MANUAL_REVIEW');
+    copy265($backup . '/web.php.before', $web);
+    if (is_file($api) && is_file($backup . '/api.php.before')) copy265($backup . '/api.php.before', $api);
+    foreach ($files as $file) @unlink($root . '/' . $file);
+    echo "AM265_ROUTES_RESTORED\nAM265_TABLES_AND_PDI_EVIDENCE_RETAINED\n";
+    exit(0);
+}
+
+$existingWeb = content265($web);
+$existingApi = is_file($api) ? content265($api) : '';
+if (is_dir($backup) || array_filter($files, static fn(string $file): bool => is_file($root . '/' . $file))) stop265('COLLISION_OR_ALREADY_INSTALLED');
+if (str_contains($existingWeb, $marker) || str_contains($existingApi, $marker)) stop265('ROUTE_MARKER_ALREADY_PRESENT');
+$apiAnchor = "        Route::post('/staff/notifications/{notification}/opened', [StaffNotificationController::class, 'opened'])->whereNumber('notification');";
+if (is_file($api) && !str_contains($existingApi, $apiAnchor)) stop265('NATIVE_API_AUTH_GROUP_ANCHOR_MISSING');
+
+if ($mode === 'check') {
+    echo "AM265_PHP_FALLBACK_PREFLIGHT_PASS\nAM265_EXISTING_INSPECTION_WRITE_SCOPE_PASS\n";
+    exit(0);
+}
+
+@mkdir($backup, 0700, true);
+if (!is_dir($backup)) stop265('BACKUP_CREATE_FAILED');
+copy265($web, $backup . '/web.php.before');
+if (is_file($api)) copy265($api, $backup . '/api.php.before');
+$applied = [];
+try {
+    foreach ($files as $file) { copy265($package . '/' . $file, $root . '/' . $file); $applied[] = $root . '/' . $file; }
+    $webNew = rtrim($existingWeb) . "\n// {$marker} — independent Customer PDI Sale routes.\nrequire_once __DIR__ . '/am265-pdi-web.php';\n";
+    put265($web, $webNew); $applied[] = $web;
+    if (is_file($api)) {
+        $apiNew = str_replace($apiAnchor, $apiAnchor . "\n        // {$marker} — existing authenticated native API group.\n        require_once __DIR__ . '/am265-pdi-api.php';", $existingApi, $count);
+        if ($count !== 1) stop265('API_ROUTE_INJECTION_FAILED');
+        put265($api, $apiNew); $applied[] = $api;
+    }
+    $paths = [$web]; if (is_file($api)) $paths[] = $api; foreach ($files as $file) $paths[] = $root . '/' . $file;
+    put265($manifest, implode("\n", array_map('hash265', $paths)) . "\n"); @chmod($manifest, 0600);
+    echo "AM265_PHP_FALLBACK_INSTALLED\nAM265_TEMPLATES=DIESEL,PETROL_CNG,EV\nAM265_EV_POINTS=50\n";
+} catch (Throwable $e) {
+    put265($web, $existingWeb);
+    if (is_file($api)) put265($api, $existingApi);
+    foreach ($applied as $path) if ($path !== $web && $path !== $api) @unlink($path);
+    throw $e;
+}
