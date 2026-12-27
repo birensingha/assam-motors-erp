@@ -5,6 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 migration = (HERE / 'files/database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php').read_text()
+job_migration = (HERE / 'files/database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php').read_text()
 service = (HERE / 'files/app/Services/Am265PdiTemplateService.php').read_text()
 controller = (HERE / 'files/app/Http/Controllers/Web/Am265PdiSaleController.php').read_text()
 api = (HERE / 'files/app/Http/Controllers/Api/V1/Am265PdiStaffController.php').read_text()
@@ -21,6 +22,10 @@ assert 'job_card_inspection' not in migration
 assert 'job_card_inspection' not in service
 assert 'job_card_inspection' not in controller
 assert 'am265_pdi_orders' in controller and 'am265_pdi_answers' in api
+assert 'job_card_id' in job_migration and "'job_card_id'" in controller
+assert "'job_card_id' => ['required'" in controller
+assert 'job_card_id' in (HERE / 'files/resources/views/pdi-sale/create.blade.php').read_text()
+assert 'Job Card No.' in (HERE / 'files/resources/views/pdi-sale/index.blade.php').read_text()
 assert 'am265_pdi_photos' in api and 'Storage::disk' in api
 assert "template_override" in controller and "override_reason" in controller
 assert "prefix('staff/pdi')" in api_routes

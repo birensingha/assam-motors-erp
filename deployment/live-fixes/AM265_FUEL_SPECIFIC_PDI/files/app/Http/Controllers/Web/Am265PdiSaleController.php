@@ -55,27 +55,72 @@ final class Am265PdiSaleController extends Controller
         return [];
     }
 
+    private function customerRows(): array
+    {
+        foreach (['customers', 'am_customers', 'am_erp_customers', 'customer_master'] as $table) {
+            if (!Schema::hasTable($table)) continue;
+            $rows = DB::table($table)->orderByDesc('id')->limit(1000)->get();
+            if ($rows->isEmpty()) continue;
+            return $rows->map(function ($customer) {
+                $customer->am265_label = trim((string) ($customer->name ?? $customer->customer_name ?? $customer->full_name ?? $customer->display_name ?? $customer->phone ?? ('Customer #' . $customer->id)));
+                return $customer;
+            })->all();
+        }
+        return [];
+    }
+
+    private function customerName(int $id, ?object $job = null): ?string
+    {
+        $fromJob = $job?->customer_name ?? $job?->customer ?? null;
+        if ($fromJob) return (string) $fromJob;
+        foreach (['customers', 'am_customers', 'am_erp_customers', 'customer_master'] as $table) {
+            if (!Schema::hasTable($table)) continue;
+            $row = DB::table($table)->where('id', $id)->first();
+            if ($row) return trim((string) ($row->name ?? $row->customer_name ?? $row->full_name ?? $row->display_name ?? $row->phone ?? ('Customer #' . $id)));
+        }
+        return $id > 0 ? 'Customer #' . $id : null;
+    }
+
+    private function jobCardRows(): array
+    {
+        if (!Schema::hasTable('job_cards')) return [];
+        return DB::table('job_cards')->orderByDesc('id')->limit(2000)->get()->map(function ($job) {
+            $job->am265_label = trim(implode(' — ', array_filter([
+                $job->job_no ?? ('JC #' . $job->id),
+                $job->vehicle_reg_no ?? $job->registration_no ?? $job->vehicle_no ?? null,
+                $job->customer_name ?? $job->customer ?? null,
+            ])));
+            $job->am265_customer_id = (int) ($job->customer_id ?? 0);
+            $job->am265_vehicle_id = (int) ($job->vehicle_id ?? 0);
+            $job->am265_vehicle_reg = (string) ($job->vehicle_reg_no ?? $job->registration_no ?? $job->vehicle_no ?? '');
+            return $job;
+        })->all();
+    }
+
     public function index(Request $request)
     {
         $this->admin($request);
-        $orders = DB::table('am265_pdi_orders')->orderByDesc('id')->paginate(25);
+        $query = DB::table('am265_pdi_orders as p');
+        if (Schema::hasTable('job_cards')) {
+            $query->leftJoin('job_cards as jc', 'jc.id', '=', 'p.job_card_id')
+                ->select('p.*', 'jc.job_no as linked_job_no');
+        } else {
+            $query->select('p.*');
+        }
+        $orders = $query->orderByDesc('p.id')->paginate(25);
         return view('pdi-sale.index', compact('orders'));
     }
 
     public function create(Request $request)
     {
         $this->admin($request);
-        $customers = [];
-        foreach (['customers', 'am_customers'] as $table) {
-            if (Schema::hasTable($table)) {
-                $customers = DB::table($table)->limit(500)->get()->all();
-                break;
-            }
-        }
+        $customers = $this->customerRows();
         $vehicles = [];
         foreach (['customer_vehicles', 'am_customer_vehicles', 'vehicles'] as $table) {
             if (Schema::hasTable($table)) {
-                $vehicles = DB::table($table)->limit(1000)->get()->map(function ($vehicle) {
+                $rows = DB::table($table)->orderByDesc('id')->limit(1500)->get();
+                if ($rows->isEmpty()) continue;
+                $vehicles = $rows->map(function ($vehicle) {
                     $vehicle->am265_label = $this->vehicleLabel($vehicle);
                     $vehicle->am265_fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
                     $vehicle->am265_customer_id = Am265PdiTemplateService::vehicleCustomerId($vehicle);
@@ -84,7 +129,8 @@ final class Am265PdiSaleController extends Controller
                 break;
             }
         }
-        return view('pdi-sale.create', compact('customers', 'vehicles'));
+        $jobCards = $this->jobCardRows();
+        return view('pdi-sale.create', compact('customers', 'vehicles', 'jobCards'));
     }
 
     public function preview(Request $request)
@@ -109,6 +155,7 @@ final class Am265PdiSaleController extends Controller
         $data = $request->validate([
             'customer_id' => ['nullable', 'integer'],
             'vehicle_id' => ['required', 'integer'],
+            'job_card_id' => ['required', 'integer', 'exists:job_cards,id'],
             'source_sale_id' => ['nullable', 'integer'],
             'delivery_condition' => ['required', 'in:NEW,USED'],
             'template_override' => ['nullable', 'in:DIESEL,PETROL_CNG,EV'],
@@ -116,11 +163,18 @@ final class Am265PdiSaleController extends Controller
             'inspector_id' => ['nullable', 'integer'],
         ]);
         $vehicle = $this->vehicle((int) $data['vehicle_id']);
+        $job = DB::table('job_cards')->where('id', (int) $data['job_card_id'])->first();
+        abort_unless($job, 422, 'Selected Job Card not found.');
         $vehicleCustomerId = Am265PdiTemplateService::vehicleCustomerId($vehicle);
+        $jobCustomerId = (int) ($job->customer_id ?? 0);
+        if ($jobCustomerId && !empty($data['customer_id']) && $jobCustomerId !== (int) $data['customer_id']) {
+            throw ValidationException::withMessages(['job_card_id' => 'Selected Job Card does not belong to this customer.']);
+        }
         if ($vehicleCustomerId && !empty($data['customer_id']) && $vehicleCustomerId !== (int) $data['customer_id']) {
             throw ValidationException::withMessages(['customer_id' => 'Selected vehicle does not belong to this customer.']);
         }
-        $customerId = $vehicleCustomerId ?: (!empty($data['customer_id']) ? (int) $data['customer_id'] : null);
+        $customerId = $vehicleCustomerId ?: $jobCustomerId ?: (!empty($data['customer_id']) ? (int) $data['customer_id'] : null);
+        $customerName = $this->customerName((int) ($customerId ?? 0), $job);
         $fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
         $automatic = Am265PdiTemplateService::templateCodeForFuel($fuel);
         $code = $data['template_override'] ?: $automatic;
@@ -134,12 +188,14 @@ final class Am265PdiSaleController extends Controller
         abort_unless($template, 422, 'Selected PDI template is not active.');
         $actor = (int) $request->user()->id;
 
-        $orderId = DB::transaction(function () use ($data, $vehicle, $customerId, $fuel, $automatic, $code, $template, $actor) {
+        $orderId = DB::transaction(function () use ($data, $vehicle, $customerId, $customerName, $fuel, $automatic, $code, $template, $actor) {
             $orderNo = 'PDI-' . now()->format('ymdHis') . '-' . strtoupper(Str::random(4));
             $id = DB::table('am265_pdi_orders')->insertGetId([
                 'order_no' => $orderNo,
                 'customer_id' => $customerId,
+                'customer_name_snapshot' => $customerName,
                 'vehicle_id' => $vehicle->id,
+                'job_card_id' => (int) $data['job_card_id'],
                 'source_sale_id' => $data['source_sale_id'] ?? null,
                 'delivery_condition' => $data['delivery_condition'],
                 'template_id' => $template->id,
@@ -185,8 +241,11 @@ final class Am265PdiSaleController extends Controller
         $pdi = DB::table('am265_pdi_orders')->where('id', $order)->first();
         abort_unless($pdi, 404);
         $answers = DB::table('am265_pdi_answers')->where('pdi_order_id', $order)->orderBy('id')->get();
+        $jobCard = Schema::hasTable('job_cards') && $pdi->job_card_id
+            ? DB::table('job_cards')->where('id', $pdi->job_card_id)->first()
+            : null;
         $staff = $this->staffRows();
-        return view('pdi-sale.show', compact('pdi', 'answers', 'staff'));
+        return view('pdi-sale.show', compact('pdi', 'answers', 'staff', 'jobCard'));
     }
 
     public function assign(Request $request, int $order)
@@ -229,7 +288,8 @@ final class Am265PdiSaleController extends Controller
         abort_unless($pdi, 404);
         $answers = DB::table('am265_pdi_answers')->where('pdi_order_id', $order)->orderBy('id')->get();
         $photos = Schema::hasTable('am265_pdi_photos') ? DB::table('am265_pdi_photos')->where('pdi_order_id', $order)->get() : collect();
-        $data = compact('pdi', 'answers', 'photos');
+        $jobCard = Schema::hasTable('job_cards') && $pdi->job_card_id ? DB::table('job_cards')->where('id', $pdi->job_card_id)->first() : null;
+        $data = compact('pdi', 'answers', 'photos', 'jobCard');
         if (class_exists('Barryvdh\\DomPDF\\Facade\\Pdf')) {
             $pdf = app('dompdf.wrapper')->loadView('pdi-sale.print', $data)->setPaper('a4');
             $hash = hash('sha256', $pdf->output());
