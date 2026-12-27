@@ -24,7 +24,7 @@ The template master contains exactly three selectable templates:
 
 `Vehicle Configuration → Customer Add Vehicle → PDI Sale → automatic template → Staff Inspection → Admin Review → print/PDF report`
 
-Web routes are under `/erp/pdi-sale`. Native staff routes are under `/api/v1/staff/pdi`, attached inside the existing authenticated native API group; no second auth system is introduced.
+Web routes are under `/erp/pdi-sale`. Native staff routes are under `/api/v1/staff/pdi`, attached inside the existing authenticated native API group; no second auth system is introduced. Staff can save answers, attach point-linked photos and submit; Admin can review and print the report.
 
 ## Staging install
 
