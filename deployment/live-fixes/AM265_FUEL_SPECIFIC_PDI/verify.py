@@ -26,6 +26,8 @@ assert "template_override" in controller and "override_reason" in controller
 assert "prefix('staff/pdi')" in api_routes
 assert "'photos'" in api_routes
 assert 'erp.am265.pdi-sale.index' in installer_php and 'erp.am265.pdi-sale.index' in installer_py
+assert 'ADMIN_NAV_SALES_ANCHOR_MISSING' in installer_php and 'ADMIN_NAV_SALES_ANCHOR_MISSING' in installer_py
+assert 'erp.attendance' not in installer_php and 'erp.attendance' not in installer_py
 for name in ['index', 'create', 'preview', 'store', 'show', 'assign', 'review', 'print']:
     assert f"'{name}'" in routes, name
 print('AM265_OFFLINE_CONTRACT_PASS')

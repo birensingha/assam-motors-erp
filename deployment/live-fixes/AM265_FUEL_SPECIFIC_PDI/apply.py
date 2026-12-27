@@ -112,13 +112,15 @@ existing_api = read(api_routes) if api_routes.is_file() else ''
 existing_nav = read(nav_path)
 nav_new = existing_nav
 if "erp.am265.pdi-sale.index" not in existing_nav:
-    matches = list(re.finditer(r'<a\b[^>]*route\([\'\"]erp\.attendance[\'\"]\)[^>]*>[\s\S]*?</a>', existing_nav, re.I))
-    if len(matches) != 1:
-        raise SystemExit('AM265_STOP_ADMIN_NAV_ATTENDANCE_ANCHOR_MISSING')
-    anchor = matches[0].group(0)
-    clone = anchor.replace('erp.attendance', 'erp.am265.pdi-sale.index')
-    clone = re.sub(r'Attendance', 'PDI Sale', clone, count=1, flags=re.I)
-    nav_new = existing_nav[:matches[0].end()] + '\n' + clone + existing_nav[matches[0].end():]
+    anchors = list(re.finditer(r'<a\b[^>]*>[\s\S]*?</a>', existing_nav, re.I))
+    sales = [m for m in anchors if re.search(r'(?i)(counter\s+register|direct\s+sale|sales\s+register|\bsales\b)', m.group(0))]
+    if not sales:
+        raise SystemExit('AM265_STOP_ADMIN_NAV_SALES_ANCHOR_MISSING')
+    match = next((m for m in sales if re.search(r'(?i)(counter\s+register|direct\s+sale)', m.group(0))), sales[0])
+    anchor = match.group(0)
+    clone = re.sub(r'href\s*=\s*([\'\"]).*?\1', 'href="{{ route(\'erp.am265.pdi-sale.index\') }}"', anchor, count=1, flags=re.I)
+    clone = re.sub(r'(?i)(Counter\s+Register|Direct\s+Sale|Sales\s+Register|\bSales\b)', 'PDI Sale', clone, count=1)
+    nav_new = existing_nav[:match.end()] + '\n' + clone + existing_nav[match.end():]
 if MARKER in existing_web or MARKER in existing_api:
     raise SystemExit('AM265_STOP_ROUTE_MARKER_ALREADY_PRESENT')
 

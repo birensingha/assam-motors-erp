@@ -74,11 +74,16 @@ $existingNav = content265($navPath);
 $navNew = $existingNav;
 if (!str_contains($existingNav, "erp.am265.pdi-sale.index")) {
     $matches = [];
-    preg_match_all('/<a\b[^>]*route\([\'\"]erp\.attendance[\'\"]\)[^>]*>.*?<\/a>/is', $existingNav, $matches);
-    if (count($matches[0] ?? []) !== 1) stop265('ADMIN_NAV_ATTENDANCE_ANCHOR_MISSING');
-    $clone = str_replace('erp.attendance', 'erp.am265.pdi-sale.index', $matches[0][0]);
-    $clone = preg_replace('/Attendance/i', 'PDI Sale', $clone, 1);
-    $navNew = str_replace($matches[0][0], $matches[0][0] . "\n" . $clone, $existingNav, $count);
+    preg_match_all('/<a\b[^>]*>.*?<\/a>/is', $existingNav, $matches);
+    $sales = array_values(array_filter($matches[0] ?? [], static fn(string $anchor): bool => (bool) preg_match('/counter\s+register|direct\s+sale|sales\s+register|\bsales\b/i', $anchor)));
+    if (!$sales) stop265('ADMIN_NAV_SALES_ANCHOR_MISSING');
+    $anchor = $sales[0];
+    foreach ($sales as $candidate) {
+        if (preg_match('/counter\s+register|direct\s+sale/i', $candidate)) { $anchor = $candidate; break; }
+    }
+    $clone = preg_replace('/href\s*=\s*([\'\"]).*?\1/i', 'href="{{ route(\'erp.am265.pdi-sale.index\') }}"', $anchor, 1);
+    $clone = preg_replace('/Counter\s+Register|Direct\s+Sale|Sales\s+Register|\bSales\b/i', 'PDI Sale', $clone, 1);
+    $navNew = str_replace($anchor, $anchor . "\n" . $clone, $existingNav, $count);
     if ($count !== 1) stop265('ADMIN_NAV_LINK_INJECTION_FAILED');
 }
 if (is_dir($backup) || array_filter($files, static fn(string $file): bool => is_file($root . '/' . $file))) stop265('COLLISION_OR_ALREADY_INSTALLED');
