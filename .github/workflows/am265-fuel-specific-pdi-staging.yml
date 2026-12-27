@@ -69,7 +69,7 @@ jobs:
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM265_DEPLOY"'
           "${SCP[@]}" -r deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/. "$REMOTE:~/AM265_DEPLOY/"
-          "${SSH[@]}" "$REMOTE" "set -e; P=\$HOME/AM265_DEPLOY; python3 \"\$P/apply.py\" check '$ROOT'; python3 \"\$P/apply.py\" apply '$ROOT'; cd '$ROOT'; php artisan route:list --path=erp/pdi-sale; php artisan route:list --path=api/v1/staff/pdi"
+          "${SSH[@]}" "$REMOTE" "set -e; P=\$HOME/AM265_DEPLOY; PY=\$(command -v python3 || command -v python || true); PHP=\$(command -v php || true); test -n \"\$PY\" || { echo AM265_STOP_PYTHON_MISSING; exit 127; }; test -n \"\$PHP\" || { echo AM265_STOP_PHP_MISSING; exit 127; }; echo AM265_REMOTE_PYTHON=\"\$PY\"; echo AM265_REMOTE_PHP=\"\$PHP\"; if test -f '$ROOT/storage/app/am-backups/AM265_FUEL_SPECIFIC_PDI/sha256.txt'; then \"\$PY\" \"\$P/apply.py\" rollback '$ROOT' || true; fi; \"\$PY\" \"\$P/apply.py\" check '$ROOT'; \"\$PY\" \"\$P/apply.py\" apply '$ROOT'; cd '$ROOT'; \"\$PHP\" artisan route:list --path=erp/pdi-sale; \"\$PHP\" artisan route:list --path=api/v1/staff/pdi"
       - name: Staging login availability
         shell: bash
         run: |
