@@ -59,6 +59,9 @@ if ($mode === 'rollback') {
     $savedNavPath = is_file($backup . '/nav.path') ? trim(content265($backup . '/nav.path')) : '';
     if ($savedNavPath !== '') $currentPaths[] = $root . '/' . $savedNavPath;
     foreach ($files as $file) $currentPaths[] = $root . '/' . $file;
+    if (count($expected) === count($currentPaths) - 1) {
+        $currentPaths = array_values(array_filter($currentPaths, static fn(string $path): bool => !str_ends_with($path, '/database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php')));
+    }
     $actual = array_map(static fn(string $path): string => is_file($path) ? hash265($path) : 'MISSING', $currentPaths);
     if ($expected !== $actual) stop265('LATER_EDITS_OR_MISSING_FILES_MANUAL_REVIEW');
     copy265($backup . '/web.php.before', $web);
