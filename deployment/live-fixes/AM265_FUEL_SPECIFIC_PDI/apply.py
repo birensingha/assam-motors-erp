@@ -64,8 +64,8 @@ if not web_routes.is_file():
     raise SystemExit('AM265_STOP_WEB_ROUTES_MISSING')
 
 nav_candidates = [
-    ROOT / 'resources/views/layouts/new-admin.blade.php',
     ROOT / 'resources/views/layouts/erp.blade.php',
+    ROOT / 'resources/views/layouts/new-admin.blade.php',
     ROOT / 'resources/views/layouts/partials/sidebar.blade.php',
     ROOT / 'resources/views/layouts/sidebar.blade.php',
     ROOT / 'resources/views/partials/sidebar.blade.php',
