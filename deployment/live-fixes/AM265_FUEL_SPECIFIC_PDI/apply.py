@@ -119,7 +119,7 @@ if "erp.am265.pdi-sale.index" not in existing_nav:
     match = next((m for m in sales if re.search(r'(?i)(counter\s+register|direct\s+sale)', m.group(0))), sales[0])
     anchor = match.group(0)
     clone = re.sub(r'href\s*=\s*([\'\"]).*?\1', 'href="{{ route(\'erp.am265.pdi-sale.index\') }}"', anchor, count=1, flags=re.I)
-    clone = re.sub(r'(?i)(Counter\s+Register|Direct\s+Sale|Sales\s+Register|\bSales\b)', 'PDI Sale', clone, count=1)
+    clone = re.sub(r'(?i)(Counter\s*(?:[/&-]\s*)?Direct\s+Sale|Counter\s+Register|Direct\s+Sale|Sales\s+Register|\bSales\b)', 'PDI Sale', clone, count=1)
     nav_new = existing_nav[:match.end()] + '\n' + clone + existing_nav[match.end():]
 if MARKER in existing_web or MARKER in existing_api:
     raise SystemExit('AM265_STOP_ROUTE_MARKER_ALREADY_PRESENT')

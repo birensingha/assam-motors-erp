@@ -82,7 +82,7 @@ if (!str_contains($existingNav, "erp.am265.pdi-sale.index")) {
         if (preg_match('/counter\s+register|direct\s+sale/i', $candidate)) { $anchor = $candidate; break; }
     }
     $clone = preg_replace('/href\s*=\s*([\'\"]).*?\1/i', 'href="{{ route(\'erp.am265.pdi-sale.index\') }}"', $anchor, 1);
-    $clone = preg_replace('/Counter\s+Register|Direct\s+Sale|Sales\s+Register|\bSales\b/i', 'PDI Sale', $clone, 1);
+    $clone = preg_replace('/Counter\s*(?:[\/&-]\s*)?Direct\s+Sale|Counter\s+Register|Direct\s+Sale|Sales\s+Register|\bSales\b/i', 'PDI Sale', $clone, 1);
     $navNew = str_replace($anchor, $anchor . "\n" . $clone, $existingNav, $count);
     if ($count !== 1) stop265('ADMIN_NAV_LINK_INJECTION_FAILED');
 }
