@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\ErpAuthUser;
+use App\Services\Am265PdiInspectionService as Inspection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -39,6 +40,8 @@ final class Am265PdiStaffController extends Controller
         $order = $this->order($request, $id);
         return response()->json([
             'order' => $order,
+            'editable' => in_array($order->status, Inspection::EDITABLE, true),
+            'web_inspection_url' => route('erp.am265.pdi-sale.inspection', $id),
             'answers' => DB::table('am265_pdi_answers')->where('pdi_order_id', $id)->orderBy('id')->get(),
             'photos' => DB::table('am265_pdi_photos')->where('pdi_order_id', $id)->orderBy('id')->get(),
         ]);
@@ -46,29 +49,16 @@ final class Am265PdiStaffController extends Controller
 
     public function save(Request $request, int $id)
     {
-        $order = $this->order($request, $id);
-        if (in_array($order->status, ['SUBMITTED', 'APPROVED'], true)) {
-            abort(422, 'This PDI is submitted and locked.');
-        }
-        $data = $request->validate(['answers' => ['required', 'array'], 'answers.*.point_key' => ['required', 'string', 'max:80'], 'answers.*.status' => ['required', 'in:PASS,ATTENTION,FAIL,NOT_TESTED,NOT_APPLICABLE'], 'answers.*.reading' => ['nullable', 'string', 'max:240'], 'answers.*.remarks' => ['nullable', 'string', 'max:2000']]);
-        DB::transaction(function () use ($data, $id, $request) {
-            foreach ($data['answers'] as $answer) {
-                $updated = DB::table('am265_pdi_answers')->where('pdi_order_id', $id)->where('point_key', $answer['point_key'])->update([
-                    'status' => $answer['status'], 'reading' => $answer['reading'] ?? null, 'remarks' => $answer['remarks'] ?? null, 'updated_at' => now(),
-                ]);
-                if ($updated !== 1) {
-                    throw ValidationException::withMessages(['answers' => 'Unknown PDI point: ' . $answer['point_key']]);
-                }
-            }
-            DB::table('am265_pdi_orders')->where('id', $id)->update(['status' => 'IN_PROGRESS', 'started_at' => DB::raw('COALESCE(started_at, CURRENT_TIMESTAMP)'), 'updated_at' => now()]);
-        });
+        $actor = $this->actor($request);
+        $data = $request->validate(Inspection::rules());
+        Inspection::save($id, $actor, false, $data['answers']);
         return response()->json(['ok' => true, 'message' => 'PDI answers saved.']);
     }
 
     public function photo(Request $request, int $id)
     {
         $order = $this->order($request, $id);
-        if (in_array($order->status, ['SUBMITTED', 'APPROVED'], true)) {
+        if (!in_array($order->status, Inspection::EDITABLE, true)) {
             abort(422, 'This PDI is submitted and locked.');
         }
         $data = $request->validate([
@@ -79,26 +69,29 @@ final class Am265PdiStaffController extends Controller
         if (!empty($data['point_key']) && !DB::table('am265_pdi_answers')->where('pdi_order_id', $id)->where('point_key', $data['point_key'])->exists()) {
             throw ValidationException::withMessages(['point_key' => 'Unknown PDI point.']);
         }
-        $path = $data['photo']->store('am265-pdi/' . $id, 'public');
-        $photoId = DB::table('am265_pdi_photos')->insertGetId([
-            'pdi_order_id' => $id,
-            'point_key' => $data['point_key'] ?? null,
-            'path' => $path,
-            'caption' => $data['caption'] ?? null,
-            'uploaded_by' => $this->actor($request),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $actor = $this->actor($request);
+        $path = null;
+        try {
+            $photoId = DB::transaction(function () use ($id, $actor, $data, &$path) {
+                $locked = Inspection::order($id, $actor, false, true);
+                abort_unless(in_array($locked->status, Inspection::EDITABLE, true), 422, 'This PDI is locked.');
+                $path = $data['photo']->store('am265-pdi/' . $id, 'public');
+                return DB::table('am265_pdi_photos')->insertGetId([
+                    'pdi_order_id' => $id, 'point_key' => $data['point_key'] ?? null,
+                    'path' => $path, 'caption' => $data['caption'] ?? null, 'uploaded_by' => $actor,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            });
+        } catch (\Throwable $error) {
+            if ($path) Storage::disk('public')->delete($path);
+            throw $error;
+        }
         return response()->json(['ok' => true, 'photo_id' => $photoId, 'path' => $path, 'url' => Storage::disk('public')->url($path)]);
     }
 
     public function submit(Request $request, int $id)
     {
-        $order = $this->order($request, $id);
-        $missing = DB::table('am265_pdi_answers')->where('pdi_order_id', $id)->where('required', 1)->whereIn('status', ['NOT_TESTED', ''])->pluck('point_label')->all();
-        if ($missing) {
-            throw ValidationException::withMessages(['answers' => ['Complete every required point before submitting.', 'Missing: ' . implode(', ', array_slice($missing, 0, 10))]]);
-        }
-        DB::table('am265_pdi_orders')->where('id', $id)->update(['status' => 'SUBMITTED', 'submitted_at' => now(), 'updated_at' => now()]);
+        Inspection::save($id, $this->actor($request), false, [], true);
         return response()->json(['ok' => true, 'message' => 'PDI submitted for Admin Review.']);
     }
 }

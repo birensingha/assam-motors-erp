@@ -15,6 +15,10 @@ BACKUP = ROOT / 'storage/app/am-backups/AM265_FUEL_SPECIFIC_PDI'
 MANIFEST = BACKUP / 'sha256.txt'
 
 FILES = {
+    'app/Services/Am265PdiInspectionService.php': 'app/Services/Am265PdiInspectionService.php',
+    'app/Http/Controllers/Web/Am265PdiInspectionController.php': 'app/Http/Controllers/Web/Am265PdiInspectionController.php',
+    'resources/views/pdi-sale/inspection.blade.php': 'resources/views/pdi-sale/inspection.blade.php',
+
     'app/Services/Am265PdiTemplateService.php': 'app/Services/Am265PdiTemplateService.php',
     'app/Http/Controllers/Web/Am265PdiSaleController.php': 'app/Http/Controllers/Web/Am265PdiSaleController.php',
     'app/Http/Controllers/Api/V1/Am265PdiStaffController.php': 'app/Http/Controllers/Api/V1/Am265PdiStaffController.php',

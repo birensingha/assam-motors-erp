@@ -21,7 +21,7 @@ assert migration[migration.index('$evLabels = ['):migration.index('$ev = array_m
 assert 'job_card_inspection' not in migration
 assert 'job_card_inspection' not in service
 assert 'job_card_inspection' not in controller
-assert 'am265_pdi_orders' in controller and 'am265_pdi_answers' in api
+assert 'am265_pdi_orders' in controller and 'Inspection::save' in api
 assert 'job_card_id' in job_migration and "'job_card_id'" in controller
 assert "'job_card_id' => ['required'" in controller
 assert 'job_card_id' in (HERE / 'files/resources/views/pdi-sale/create.blade.php').read_text()

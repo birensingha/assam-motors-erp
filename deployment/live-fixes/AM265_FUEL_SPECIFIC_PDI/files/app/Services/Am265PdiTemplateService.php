@@ -24,10 +24,13 @@ final class Am265PdiTemplateService
         if ($fuel === '' || in_array($fuel, ['UNKNOWN', 'NA', 'N_A', 'NOT_SPECIFIED'], true)) {
             return 'UNKNOWN';
         }
-        if (str_contains($fuel, 'HYBRID')) {
+        if (str_contains($fuel, 'HYBRID') || preg_match('/(?:^|_)(?:PHEV|HEV|MHEV|REEV|EREV)(?:_|$)/', $fuel)) {
             return 'HYBRID_REVIEW';
         }
-        if (str_contains($fuel, 'ELECTRIC') || str_contains($fuel, 'BEV') || $fuel === 'EV') {
+        $electric = (bool) preg_match('/(?:^|_)(?:ELECTRIC|ELECTRICITY|BEV|EV)(?:_|$)/', $fuel);
+        $combustion = (bool) preg_match('/(?:^|_)(?:DIESEL|PETROL|GASOLINE|CNG|LPG|GAS)(?:_|$)/', $fuel);
+        if ($electric && $combustion) return 'HYBRID_REVIEW';
+        if ($electric) {
             return self::EV;
         }
         if (str_contains($fuel, 'DIESEL')) {
@@ -42,10 +45,23 @@ final class Am265PdiTemplateService
 
     public static function vehicleFuel(object $vehicle): string
     {
+        $groups = [];
         foreach (['fuel_type', 'fuel', 'fuel_category', 'fuel_name', 'fuel_type_name', 'energy_type'] as $column) {
             if (isset($vehicle->{$column}) && trim((string) $vehicle->{$column}) !== '') {
-                return self::normalizeFuel($vehicle->{$column});
+                $group = self::normalizeFuel($vehicle->{$column});
+                if ($group === 'HYBRID_REVIEW') return $group;
+                if ($group !== 'UNKNOWN') $groups[] = $group;
             }
+        }
+        $groups = array_values(array_unique($groups));
+        if (count($groups) > 1) return 'HYBRID_REVIEW';
+        if ($groups) return $groups[0];
+
+        // Older customer vehicles may store only a catalogue variant ID.
+        // Resolve that exact ID; never infer fuel from the model's name.
+        $variantId = $vehicle->variant_id ?? $vehicle->vehicle_variant_id ?? null;
+        if ($variantId && Schema::hasTable('vehicle_variants') && Schema::hasColumn('vehicle_variants', 'fuel_type')) {
+            return self::normalizeFuel(DB::table('vehicle_variants')->where('id', $variantId)->value('fuel_type'));
         }
         return 'UNKNOWN';
     }
@@ -68,7 +84,14 @@ final class Am265PdiTemplateService
             $vehicle->fuel_category ?? null,
             $vehicle->fuel_name ?? null,
         ])));
-        return str_contains($raw, 'cng') || str_contains($raw, 'lpg') || str_contains($raw, 'gas');
+        // Gasoline is petrol, not a CNG/LPG installation.
+        if (preg_match('/\b(cng|lpg|gas)\b/i', $raw)) return true;
+        if (trim($raw) !== '') return false;
+        $variantId = $vehicle->variant_id ?? $vehicle->vehicle_variant_id ?? null;
+        if ($variantId && Schema::hasTable('vehicle_variants') && Schema::hasColumn('vehicle_variants', 'fuel_type')) {
+            return (bool) preg_match('/\b(cng|lpg|gas)\b/i', (string) DB::table('vehicle_variants')->where('id', $variantId)->value('fuel_type'));
+        }
+        return false;
     }
 
     public static function templateCodeForFuel(string $fuel): ?string
