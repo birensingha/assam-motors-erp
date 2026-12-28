@@ -1,13 +1,42 @@
 <?php
 /** AM265 incremental staging upgrade; no route-shell rollback and no table deletion. */
 declare(strict_types=1);
+set_exception_handler(static function (Throwable $error): void { fwrite(STDERR, 'AM265_UPGRADE_ERROR: ' . $error->getMessage() . "\n"); exit(1); });
 $mode = $argv[1] ?? '';
 $root = realpath($argv[2] ?? '');
-if (!in_array($mode, ['check', 'apply'], true) || !$root || basename($root) !== 'assam-erp-staging' || !is_file($root . '/artisan')) {
+if (!in_array($mode, ['check', 'apply', 'rollback', 'finalize'], true) || !$root || basename($root) !== 'assam-erp-staging' || !is_file($root . '/artisan')) {
     throw new RuntimeException('AM265_UPGRADE_STAGING_ROOT_REQUIRED');
 }
 $lock = fopen($root . '/storage/app/am265-ev-upgrade.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('AM265_UPGRADE_ALREADY_RUNNING');
+$receiptPath = $root . '/storage/app/am265-ev-upgrade.json';
+if (in_array($mode, ['rollback', 'finalize'], true)) {
+    $receipt = json_decode(file_get_contents($receiptPath), true, 512, JSON_THROW_ON_ERROR);
+    $backup = realpath($receipt['backup']);
+    if (!$backup || !str_starts_with($backup, $root . '/storage/app/am-backups/AM265_EV_') || ($receipt['status'] ?? '') !== 'PENDING') throw new RuntimeException('NO_PENDING_UPGRADE');
+    $installed = $receipt['files'];
+    // Check every path first; never partially restore over a concurrent edit.
+    foreach ($installed as $relative => $meta) {
+        if (!is_file($root . '/' . $relative) || hash_file('sha256', $root . '/' . $relative) !== $meta['after']) throw new RuntimeException('CONCURRENT_EDIT: ' . $relative);
+    }
+    if ($mode === 'rollback') {
+        foreach (array_reverse($installed, true) as $relative => $meta) {
+            if ($meta['before'] === null) unlink($root . '/' . $relative);
+            else atomic265($root . '/' . $relative, file_get_contents($backup . '/' . $relative));
+        }
+        $receipt['status'] = 'ROLLED_BACK';
+        echo "AM265_EV_UPGRADE_ROLLED_BACK\n";
+    } else {
+        $receipt['status'] = 'VERIFIED'; $receipt['verified_at'] = gmdate('c');
+        echo "AM265_EV_UPGRADE_VERIFIED\n";
+    }
+    file_put_contents($receiptPath, json_encode($receipt, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+    exit(0);
+}
+if (is_file($receiptPath)) {
+    $previous = json_decode(file_get_contents($receiptPath), true, 512, JSON_THROW_ON_ERROR);
+    if (($previous['status'] ?? '') === 'PENDING') throw new RuntimeException('PREVIOUS_UPGRADE_PENDING_VERIFY_OR_ROLLBACK');
+}
 $baseline = json_decode(file_get_contents(__DIR__ . '/upgrade-baseline.json'), true, 512, JSON_THROW_ON_ERROR);
 $changes = [];
 foreach ($baseline as $relative => $expected) {
@@ -33,13 +62,6 @@ function atomic265(string $target, string $content): void {
         if (!rename($tmp, $target)) throw new RuntimeException('RENAME_FAILED');
     } finally { if ($tmp && is_file($tmp)) unlink($tmp); }
 }
-function command265(string $root, array $args): void {
-    $cmd = escapeshellarg(PHP_BINARY) . ' ' . implode(' ', array_map('escapeshellarg', $args));
-    $process = proc_open($cmd, [0 => ['pipe','r'], 1 => STDOUT, 2 => STDERR], $pipes, $root);
-    if (!is_resource($process)) throw new RuntimeException('COMMAND_START_FAILED');
-    fclose($pipes[0]);
-    if (proc_close($process) !== 0) throw new RuntimeException('COMMAND_FAILED: ' . implode(' ', $args));
-}
 foreach ($changes as $relative => $meta) {
     if ($meta['before'] !== null) {
         $dest = $backup . '/' . $relative;
@@ -57,21 +79,14 @@ try {
         atomic265($root . '/' . $relative, file_get_contents(__DIR__ . '/files/' . $relative));
         $written[] = $relative;
     }
-    foreach ($baseline as $relative => $_) if (str_ends_with($relative, '.php')) command265($root, ['-l', $root . '/' . $relative]);
-    command265($root, ['artisan', 'optimize:clear']);
-    command265($root, ['artisan', 'view:cache']);
-    command265($root, ['artisan', 'route:list', '--path=erp/pdi-sale']);
-    command265($root, ['artisan', 'route:list', '--path=api/v1/staff/pdi']);
-    command265($root, [__DIR__ . '/tests/staging.php', $root]);
-    file_put_contents($root . '/storage/app/am265-ev-upgrade.json', json_encode(['backup' => $backup, 'installed' => array_map(static fn ($m) => $m['after'], $changes), 'verified_at' => gmdate('c')], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
-    echo "AM265_EV_UPGRADE_VERIFIED\n";
+    file_put_contents($receiptPath, json_encode(['backup' => $backup, 'status' => 'PENDING', 'files' => $changes], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+    echo "AM265_EV_UPGRADE_INSTALLED_PENDING_VERIFICATION\n";
 } catch (Throwable $error) {
     foreach (array_reverse($written) as $relative) {
         if (hash_file('sha256', $root . '/' . $relative) !== $changes[$relative]['after']) throw new RuntimeException('ROLLBACK_CONCURRENT_EDIT: ' . $relative, 0, $error);
         if ($changes[$relative]['before'] === null) unlink($root . '/' . $relative);
         else atomic265($root . '/' . $relative, file_get_contents($backup . '/' . $relative));
     }
-    command265($root, ['artisan', 'optimize:clear']);
     echo "AM265_EV_UPGRADE_ROLLED_BACK\n";
     throw $error;
 }

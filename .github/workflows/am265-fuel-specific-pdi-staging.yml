@@ -34,6 +34,7 @@ jobs:
           python3 deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/verify.py
           find deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI -name '*.php' -print0 | xargs -0 -n1 php -l
           php deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/tests/rules.php
+          bash -n deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/deploy-ev.sh
       - name: Configure staging Hostinger SSH
         shell: bash
         run: |
@@ -68,8 +69,7 @@ jobs:
           fi
           "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM265_DEPLOY"'
           "${SCP[@]}" -r deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/. "$REMOTE:~/AM265_DEPLOY/"
-          "${SSH[@]}" "$REMOTE" "php \$HOME/AM265_DEPLOY/upgrade.php check '$ROOT'"
-          "${SSH[@]}" "$REMOTE" "php \$HOME/AM265_DEPLOY/upgrade.php apply '$ROOT'"
+          "${SSH[@]}" "$REMOTE" "bash \$HOME/AM265_DEPLOY/deploy-ev.sh '$ROOT'"
 
       - name: Staging login availability
         shell: bash

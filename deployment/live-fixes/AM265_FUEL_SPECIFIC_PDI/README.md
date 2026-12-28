@@ -46,6 +46,6 @@ PDI Sale → open order → **Fill / View Inspection** provides the saved checkl
 
 ### Existing staging installation
 
-Use `php upgrade.php check STAGING_ROOT` then `php upgrade.php apply STAGING_ROOT`. The updater compares exact baseline/source hashes, backs up changed AM265 files, stops on unrelated edits, and restores the prior files if verification fails. It does not rewind global routes/sidebar, run old migrations or delete tables. The original installers remain available for a fresh installation.
+Use `bash deploy-ev.sh STAGING_ROOT`. PHP performs file changes only; shell commands run Laravel verification because shared hosting may disable PHP process functions. The updater compares exact baseline/source hashes, backs up changed AM265 files, stops on unrelated edits, and restores the prior files if verification fails. It does not rewind global routes/sidebar, run old migrations or delete tables. The original installers remain available for a fresh installation.
 
 Validation: `php tests/rules.php` executes behavior tests without Laravel. `php tests/staging.php STAGING_ROOT` exercises the installed services and renders real Blade views using synthetic PDI records in an InnoDB transaction that is always rolled back. It does not submit or approve a real customer's inspection. Browser acceptance with a signed-in Admin/Staff session and Android device acceptance are separate from these automated checks.
