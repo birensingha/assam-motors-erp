@@ -1,0 +1,23 @@
+name: AM265 EV inspection behavior tests
+on:
+  push:
+    branches: [fix/am265-ev-inspection]
+    paths:
+      - 'deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/**'
+      - '.github/workflows/am265-ev-inspection-ci.yml'
+  pull_request:
+    paths:
+      - 'deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/**'
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax and behavior
+        run: |
+          set -euo pipefail
+          find deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI -name '*.php' -print0 | xargs -0 -n1 php -l
+          php deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/tests/rules.php
+          python3 deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/verify.py
+          python3 -m py_compile deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/apply.py

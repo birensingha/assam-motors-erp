@@ -34,3 +34,18 @@ python3 deployment/live-fixes/AM265_FUEL_SPECIFIC_PDI/apply.py apply /path/to/as
 ```
 
 The installer creates a backup and runs PHP syntax, migration, route and Blade preflight checks. It does not deploy production.
+
+## EV inspection completion (28 December 2026)
+
+PDI Sale → open order → **Fill / View Inspection** provides the saved checklist with per-point result, reading and actual finding. Admin users and the assigned active Staff user (with an existing web login) can save findings and submit for review. The Staff API uses the same validation and locking service. This package does not build or change the native Android APK.
+
+- EV/BEV/Electric selects the dedicated 50-point checklist. An exact `vehicle_variants` ID supplies fuel when a legacy customer vehicle has no readable fuel; no model-name guessing. HEV/PHEV/MHEV/REEV and conflicting fuel categories require technical review.
+- SOC/SOH, cell balance, temperature, isolation and charging Pass results require recorded evidence. Unsupported checks remain Not tested with a reason, including in print/PDF. Any untested, failed or attention point blocks Ready for delivery.
+- Submitted, approved and rejected reports cannot be overwritten, resubmitted or unlocked through staff assignment. Admin return-for-rework uses the existing review decision. Saves/submission/review serialize on the order row; the existing audit table records the actor.
+- Old point snapshots and completed report answers are retained. No new migration is required. The fixed report photo class resolves through Laravel Storage.
+
+### Existing staging installation
+
+Use `php upgrade.php check STAGING_ROOT` then `php upgrade.php apply STAGING_ROOT`. The updater compares exact baseline/source hashes, backs up changed AM265 files, stops on unrelated edits, and restores the prior files if verification fails. It does not rewind global routes/sidebar, run old migrations or delete tables. The original installers remain available for a fresh installation.
+
+Validation: `php tests/rules.php` executes behavior tests without Laravel. `php tests/staging.php STAGING_ROOT` exercises the installed services and renders real Blade views using synthetic PDI records in an InnoDB transaction that is always rolled back. It does not submit or approve a real customer's inspection. Browser acceptance with a signed-in Admin/Staff session and Android device acceptance are separate from these automated checks.

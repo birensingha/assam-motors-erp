@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\ErpAuthUser;
 use App\Services\Am265PdiTemplateService;
+use App\Services\Am265PdiInspectionService as Inspection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -144,6 +145,7 @@ final class Am265PdiSaleController extends Controller
             'fuel' => $fuel,
             'template_code' => $code,
             'template_name' => $template?->name,
+            'point_count' => $template ? count(Am265PdiTemplateService::points($template, Am265PdiTemplateService::gasEquipped($vehicle))) : 0,
             'manual_review_required' => !$template,
             'message' => $template ? 'Automatic template selected.' : 'Hybrid/unknown fuel: select an authorized template and record a reason.',
         ]);
@@ -177,15 +179,19 @@ final class Am265PdiSaleController extends Controller
         $customerName = $this->customerName((int) ($customerId ?? 0), $job);
         $fuel = Am265PdiTemplateService::vehicleFuel($vehicle);
         $automatic = Am265PdiTemplateService::templateCodeForFuel($fuel);
-        $code = $data['template_override'] ?: $automatic;
+        $code = ($data['template_override'] ?? null) ?: $automatic;
         if (!$code) {
             throw ValidationException::withMessages(['template_override' => 'Hybrid/unknown fuel requires an authorized template override and reason.']);
         }
-        if ($data['template_override'] && $data['template_override'] !== $automatic && strlen(trim((string) ($data['override_reason'] ?? ''))) < 10) {
+        if (!empty($data['template_override']) && $data['template_override'] !== $automatic && strlen(trim((string) ($data['override_reason'] ?? ''))) < 10) {
             throw ValidationException::withMessages(['override_reason' => 'Please record why the automatic fuel mapping was overridden.']);
         }
         $template = Am265PdiTemplateService::findActive($code);
         abort_unless($template, 422, 'Selected PDI template is not active.');
+        if (!empty($data['inspector_id'])) {
+            $inspector = ErpAuthUser::query()->whereKey($data['inspector_id'])->where('active', 1)->first();
+            abort_unless($inspector && $inspector->isStaff() && !$inspector->isAdmin(), 422, 'Select an active Staff user.');
+        }
         $actor = (int) $request->user()->id;
 
         $orderId = DB::transaction(function () use ($data, $vehicle, $customerId, $customerName, $fuel, $automatic, $code, $template, $actor) {
@@ -254,10 +260,14 @@ final class Am265PdiSaleController extends Controller
         $data = $request->validate(['inspector_id' => ['required', 'integer']]);
         $staff = ErpAuthUser::query()->whereKey($data['inspector_id'])->where('active', 1)->first();
         abort_unless($staff && $staff->isStaff() && !$staff->isAdmin(), 422, 'Select an active Staff user.');
-        DB::table('am265_pdi_orders')->where('id', $order)->update([
-            'inspector_id' => $data['inspector_id'],
-            'status' => 'ASSIGNED', 'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($data, $order, $request) {
+            $pdi = Inspection::order($order, (int) $request->user()->id, true, true);
+            abort_unless(in_array($pdi->status, Inspection::EDITABLE, true), 422, 'Submitted and reviewed PDI reports cannot be reassigned.');
+            DB::table('am265_pdi_orders')->where('id', $order)->update([
+                'inspector_id' => $data['inspector_id'],
+                'status' => $pdi->started_at ? 'IN_PROGRESS' : 'ASSIGNED', 'updated_at' => now(),
+            ]);
+        });
         return back()->with('status', 'Staff inspector assigned.');
     }
 
@@ -269,15 +279,27 @@ final class Am265PdiSaleController extends Controller
             'review_notes' => ['nullable', 'string', 'max:3000'],
             'recommendation' => ['nullable', 'in:READY_FOR_DELIVERY,DELIVERY_WITH_ATTENTION,HOLD_FOR_REPAIR,NOT_RECOMMENDED'],
         ]);
-        $pdi = DB::table('am265_pdi_orders')->where('id', $order)->first();
-        abort_unless($pdi, 404);
-        abort_if($pdi->status !== 'SUBMITTED', 422, 'Staff must submit the PDI before Admin Review.');
-        $actor = (int) $request->user()->id;
-        DB::table('am265_pdi_orders')->where('id', $order)->update([
-            'status' => $data['decision'] === 'APPROVED' ? 'APPROVED' : ($data['decision'] === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW'),
-            'reviewed_by' => $actor, 'reviewed_at' => now(), 'review_notes' => $data['review_notes'] ?? null,
-            'recommendation' => $data['recommendation'] ?? null, 'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($data, $order, $request) {
+            $actor = (int) $request->user()->id;
+            $pdi = Inspection::order($order, $actor, true, true);
+            abort_if($pdi->status !== 'SUBMITTED', 422, 'Submit the PDI before Admin Review.');
+            $answers = DB::table('am265_pdi_answers')->where('pdi_order_id', $order)->get()->all();
+            if ($data['decision'] === 'APPROVED' && ($errors = Inspection::submissionErrors($answers, $pdi->template_code))) {
+                throw ValidationException::withMessages(['decision' => $errors]);
+            }
+            if (($data['recommendation'] ?? null) === 'READY_FOR_DELIVERY' && ($data['decision'] !== 'APPROVED' || !Inspection::readyForDelivery($answers))) {
+                throw ValidationException::withMessages(['recommendation' => 'Ready for delivery requires approval and no failed, attention or untested points.']);
+            }
+            DB::table('am265_pdi_orders')->where('id', $order)->update([
+                'status' => $data['decision'] === 'APPROVED' ? 'APPROVED' : ($data['decision'] === 'REJECTED' ? 'REJECTED' : 'UNDER_REVIEW'),
+                'reviewed_by' => $actor, 'reviewed_at' => now(), 'review_notes' => $data['review_notes'] ?? null,
+                'recommendation' => $data['recommendation'] ?? null, 'updated_at' => now(),
+            ]);
+            DB::table('am265_pdi_template_audit')->insert([
+                'pdi_order_id' => $order, 'event' => 'ADMIN_' . $data['decision'],
+                'actor_id' => $actor, 'reason' => $data['review_notes'] ?? null, 'created_at' => now(),
+            ]);
+        });
         return back()->with('status', 'Admin review saved.');
     }
 

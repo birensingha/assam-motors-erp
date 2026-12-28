@@ -15,6 +15,10 @@ $backup = $root . '/storage/app/am-backups/AM265_FUEL_SPECIFIC_PDI';
 $manifest = $backup . '/sha256.txt';
 $migration = 'database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php';
 $files = [
+    'app/Services/Am265PdiInspectionService.php',
+    'app/Http/Controllers/Web/Am265PdiInspectionController.php',
+    'resources/views/pdi-sale/inspection.blade.php',
+
     'app/Services/Am265PdiTemplateService.php',
     'app/Http/Controllers/Web/Am265PdiSaleController.php',
     'app/Http/Controllers/Api/V1/Am265PdiStaffController.php',

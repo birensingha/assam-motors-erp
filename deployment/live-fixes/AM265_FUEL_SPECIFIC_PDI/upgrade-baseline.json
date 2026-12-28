@@ -1,0 +1,16 @@
+{
+  "app/Http/Controllers/Api/V1/Am265PdiStaffController.php": "47febc5ddd92e312ff7f25295f4287fe0774f101b74bd1f37ed0105eb33ef5c0",
+  "app/Http/Controllers/Web/Am265PdiInspectionController.php": null,
+  "app/Http/Controllers/Web/Am265PdiSaleController.php": "10a7e66e6c7443607d43b4576110ce90f8c2fbb1e2b714d82407ec5db5127539",
+  "app/Services/Am265PdiInspectionService.php": null,
+  "app/Services/Am265PdiTemplateService.php": "e8b176a38c69c38e538f250ecca0d16d2e3431917d15eb36680fe80efb478c6f",
+  "database/migrations/2026_12_27_120000_create_am265_fuel_specific_pdi.php": "d97a4892feed4146636db67b09b9adeba613163b1f0e26fc42510b4bdecff7b0",
+  "database/migrations/2026_12_27_130000_add_job_card_id_to_am265_pdi_orders.php": "d0539e3fdeda53e2f31918f541950c00d6e05a137f8818f1e311bb6b0720fc3a",
+  "resources/views/pdi-sale/create.blade.php": "de1f6732acc27c02f208796b39e0bab9e660732e0b1a114220ad7f6cb6136883",
+  "resources/views/pdi-sale/index.blade.php": "349afb1125ca38487b0e9192e8e6fb3da9bfd59116590a72c97410162a432424",
+  "resources/views/pdi-sale/inspection.blade.php": null,
+  "resources/views/pdi-sale/print.blade.php": "ccc179c5ba3897aa0e78d27ceff3a268bddc62348e252bddd7748603b6875e25",
+  "resources/views/pdi-sale/show.blade.php": "9eb8f1229f3f249dbc86176d80593d921a508a4a148b9785d1c36e09d0ce0ba6",
+  "routes/am265-pdi-api.php": "1a0bc79881a3f00f8840feaab33ec244c8fb67c79fb66b72b23c13609761609e",
+  "routes/am265-pdi-web.php": "d835aa3338a0b8ff7761104c62c5bc6d96d055102c61b2d953db462750994191"
+}
