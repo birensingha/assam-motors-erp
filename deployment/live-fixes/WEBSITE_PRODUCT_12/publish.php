@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Publish the owner's requested product and existing fitment; preserve every other product.
+try {
 $root=getcwd();
 require $root.'/vendor/autoload.php';
 $app=require $root.'/bootstrap/app.php';
@@ -22,10 +23,13 @@ if(!$rules&&!$p['universal_product'])throw new RuntimeException('STOP: Fitment r
 $image=(string)$p['image'];
 if(!preg_match('#^images/[A-Za-z0-9_.-]+$#D',$image))throw new RuntimeException('STOP: Unexpected image path');
 $source=realpath($root.'/public/legacy/'.$image);
-if(!$source||!is_file($source)||!getimagesize($source))throw new RuntimeException('STOP: Uploaded photo missing or invalid');
+$imageBytes=$source&&is_file($source)?file_get_contents($source):file_get_contents('https://staging.assammotors.com/legacy/'.$image);
+$imageHash='62715bd43ae099006a161ce2bd2c8f2e66477fb58a0096b4b7394c7a66c64f88';
+if($imageBytes===false||!getimagesizefromstring($imageBytes)||hash('sha256',$imageBytes)!==$imageHash)
+ throw new RuntimeException('STOP: Uploaded photo missing or changed');
 $destination=$public.'/'.$image;
 if(!is_dir(dirname($destination)))throw new RuntimeException('STOP: Production images folder missing');
-if(is_file($destination)&&hash_file('sha256',$source)!==hash_file('sha256',$destination))
+if(is_file($destination)&&$imageHash!==hash_file('sha256',$destination))
  throw new RuntimeException('STOP: Existing photo differs');
 $fields=['name','brand','part_no','price','mrp','off','tag','image','description','origin','class','stock','seller','rating','rating_count','delivery_info','category','status','delivery_badge','trust1','trust2','trust3','universal_product'];
 $columns=$pdo->query('SHOW COLUMNS FROM products')->fetchAll(PDO::FETCH_COLUMN);
@@ -51,7 +55,7 @@ try{
   chmod($backupFile,0600);
  }
  if(!is_file($destination)){
-  if(!copy($source,$destination))throw new RuntimeException('Cannot publish uploaded photo');
+  if(file_put_contents($destination,$imageBytes,LOCK_EX)===false)throw new RuntimeException('Cannot publish uploaded photo');
   chmod($destination,0644);
  }
  if(!$target){
@@ -85,4 +89,9 @@ try{
 }catch(Throwable $e){
  if($pdo->inTransaction())$pdo->rollBack();
  throw $e;
+}
+
+} catch (Throwable $e) {
+ file_put_contents('php://stderr', 'PRODUCT_PUBLISH_FAILED: '.$e->getMessage().PHP_EOL);
+ exit(1);
 }
