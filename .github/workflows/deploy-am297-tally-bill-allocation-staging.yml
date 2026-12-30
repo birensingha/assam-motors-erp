@@ -1,0 +1,80 @@
+name: AM297 Tally Bill Allocation + Vendor Payee Dedup STAGING Deploy
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-am297-tally-bill-allocation-staging.yml'
+      - 'deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/**'
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate guarded patch scripts
+        run: |
+          set -euo pipefail
+          php -l deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/apply.php
+          php -l deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/verify.php
+          php -l deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/src/AdminVendorBillAllocationController.php
+      - name: Configure staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for n in 1 2 3 4 5 6; do
+            if timeout 18 ssh-keyscan -4 -T 12 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Apply guarded patch and verify staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM297_TALLY_BILL_ALLOCATION"'
+          "${SCP[@]}" deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/apply.php deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/verify.php "$REMOTE:~/AM297_TALLY_BILL_ALLOCATION/"
+          "${SCP[@]}" -r deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/src "$REMOTE:~/AM297_TALLY_BILL_ALLOCATION/"
+          "${SSH[@]}" "$REMOTE" "php ~/AM297_TALLY_BILL_ALLOCATION/apply.php '$ROOT'" | tee "$RUNNER_TEMP/am297-apply.txt"
+          grep -q AM297_VENDOR_BILL_ALLOCATION_AND_VENDOR_DEDUP_UPDATED "$RUNNER_TEMP/am297-apply.txt"
+          "${SSH[@]}" "$REMOTE" "php ~/AM297_TALLY_BILL_ALLOCATION/verify.php '$ROOT'" | tee "$RUNNER_TEMP/am297-verify.txt"
+          grep -q AM297_READ_ONLY_VERIFICATION_COMPLETE_NO_FINANCIAL_WRITES "$RUNNER_TEMP/am297-verify.txt"
+      - name: Confirm staging ERP login remains reachable
+        shell: bash
+        run: |
+          set -euo pipefail
+          CODE="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' https://staging.assammotors.com/erp/login)"
+          echo "AM297_STAGING_LOGIN_HTTP=$CODE"
+          test "$CODE" = 200
+      - name: Remove temporary SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
