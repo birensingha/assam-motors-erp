@@ -202,10 +202,10 @@ $staffControllerNew = preg_replace(
     $staffQueryCount
 );
 if ($staffControllerNew === null || $staffQueryCount !== 1) am265_fail('STAFF_QUERY_INSERT_FAILED');
-$assignedDataPattern = '~([\\'"]assignedInspections[\\'"]\\s*=>\\s*\\$assignedInspections\\s*,)~';
+$assignedDataPattern = '~([\'"]assignedInspections[\'"]\s*=>\s*\$assignedInspections\s*,)~';
 $staffControllerNew = preg_replace_callback(
     $assignedDataPattern,
-    static fn (array $match): string => $match[1] . "\\n            'assignedPdiOrders'=>\\$assignedPdiOrders,",
+    static fn (array $match): string => $match[1] . "\n            'assignedPdiOrders'=>\$assignedPdiOrders,",
     $staffControllerNew,
     1,
     $assignedDataCount
