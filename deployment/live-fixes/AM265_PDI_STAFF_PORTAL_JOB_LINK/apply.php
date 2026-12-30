@@ -195,7 +195,7 @@ $staffQuery = <<<'PHP'
 
 PHP;
 $staffControllerNew = preg_replace(
-    '/(?=        return\s+view\s*\(\s*[\'"]staff\.portal[\'"]\s*,\s*\[)/s',
+    '/(?=return\s+view\s*\(\s*[\'"]staff\.portal[\'"]\s*,\s*\[)/s',
     $staffQuery,
     $staffController,
     1,
