@@ -13,15 +13,27 @@ $ledgerView=file_get_contents(base_path('resources/views/vendors/ledger.blade.ph
 $referenceView=file_get_contents(base_path('resources/views/finance/vendor-document-reference.blade.php'));
 $documentService=file_get_contents(base_path('app/Services/VendorDocumentDebitService.php'));
 $debitService=file_get_contents(base_path('app/Services/VendorDebitSettlementService.php'));
+$zeroCashFilterMarker = <<<'MARKER'
+->where('p.amount','>',0)
+MARKER;
+$multiReferenceMarker = <<<'MARKER'
+'am_matches'=>['nullable','array','max:30']
+MARKER;
+$multiSettlementMarker = <<<'MARKER'
+'vendor_debits'=>$vendorDebits
+MARKER;
+$voucherNumberMarker = <<<'MARKER'
+'voucher_no'=>(string)$p->voucher_no
+MARKER;
 ok(str_contains($vendorService,'AM296_VENDOR_LEDGER_TWO_ROWS'),'SERVICE_MARKER');
-ok(str_contains($vendorService,"->where('p.amount','>',0)'),'ZERO_AMOUNT_FILTER');
+ok(str_contains($vendorService,$zeroCashFilterMarker),'ZERO_AMOUNT_FILTER');
 ok(!str_contains($vendorService,'adjusted_amount')&&!str_contains($vendorService,'adjusted_source'),'NO_ADJUSTMENT_ROW_FIELDS');
 ok(!str_contains($ledgerView,'Adjusted Amount')&&!str_contains($ledgerView,'adjusted_amount'),'NO_ADJUSTED_COLUMN');
 ok(str_contains($referenceView,'AM296_VENDOR_MULTI_REFERENCE_ADJUSTMENT'),'MULTI_REFERENCE_UI');
 ok(str_contains($referenceView,'Add another payment'),'ADD_REFERENCE_BUTTON');
-ok(str_contains($documentService, "'am_matches'=>['nullable','array','max:30']"), 'MULTI_REFERENCE_SERVER_VALIDATION');
-ok(str_contains($documentService,"'vendor_debits'=>$vendorDebits"),'MULTI_REFERENCE_SETTLEMENT');
-ok(str_contains($debitService,"'voucher_no'=>(string)$p->voucher_no"),'OLD_VOUCHER_DISPLAY');
+ok(str_contains($documentService,$multiReferenceMarker),'MULTI_REFERENCE_SERVER_VALIDATION');
+ok(str_contains($documentService,$multiSettlementMarker),'MULTI_REFERENCE_SETTLEMENT');
+ok(str_contains($debitService,$voucherNumberMarker),'OLD_VOUCHER_DISPLAY');
 
 foreach([['resources/views/vendors/ledger.blade.php',$ledgerView],['resources/views/finance/vendor-document-reference.blade.php',$referenceView]] as [$name,$view]){
     $compiled=$app->make('blade.compiler')->compileString($view);
