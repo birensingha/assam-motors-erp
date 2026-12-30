@@ -105,4 +105,43 @@ scan('app/Http/Controllers/Web',['VendorDocumentDebitService','am_match_source',
 printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',320,365);
 printRange('app/Http/Controllers/Web/AdminExpensePaymentPageController.php',1,200);
 
+
+/* AM297: read-only payment and purchase edit/allocation source map. */
+foreach([
+ 'resources/views/payments/create.blade.php',
+ 'resources/views/payments/index.blade.php',
+ 'app/Http/Controllers/Web/AdminExpensePaymentPageController.php',
+ 'app/Http/Controllers/Web/AdminPaymentVoucherEditController.php',
+ 'app/Services/ExpensePaymentService.php',
+ 'resources/views/purchases/show.blade.php',
+ 'resources/views/purchases/edit.blade.php',
+ 'app/Http/Controllers/Web/AdminPurchasePageController.php',
+ 'routes/web.php',
+ 'routes/admin.php',
+ 'app/Services/VendorDebitSettlementService.php',
+ 'app/Services/MultiPurchasePaymentService.php',
+] as $relative)dumpFile($relative,2600);
+$vendorTables=DB::select("SHOW TABLES");
+$vendorTableNames=[];
+foreach($vendorTables as $row){
+ $name=(string)array_values((array)$row)[0];
+ if(preg_match('/vendor|supplier|osl/i',$name))$vendorTableNames[]=$name;
+}
+out('AM297_VENDOR_OSL_TABLE_NAMES',$vendorTableNames);
+if(Schema::hasTable('workshop_vendors')){
+ $v=DB::table('workshop_vendors')->where('vendor_code','VEND-000054')->first();
+ out('AM297_VENDOR_000054_MASTER',$v?(array)$v:null);
+}
+foreach($vendorTableNames as $t){
+ if(!Schema::hasTable($t))continue;
+ $cols=Schema::getColumnListing($t);
+ if(in_array('vendor_code',$cols,true)){
+  $q=DB::table($t)->where('vendor_code','VEND-000054')->limit(5)->get();
+  out('AM297_VENDOR_000054_IN_'.$t,$q->map(fn($x)=>(array)$x)->all());
+ }
+}
+scan('resources/views',['OBL Vendor','OBL_VENDOR','OBL VENDOR','vendor_id','payee_category','Payment To','payment-vendor'],120);
+scan('app/Http/Controllers/Web',['OBL Vendor','OBL_VENDOR','OBL VENDOR','payee_category','vendors()','function create','function storePayment','payableSources'],120);
+scan('app/Services',['OBL Vendor','OBL_VENDOR','OBL VENDOR','function vendors','function payableSources','workshop_osl_vendors','workshop_vendor_masters'],120);
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
