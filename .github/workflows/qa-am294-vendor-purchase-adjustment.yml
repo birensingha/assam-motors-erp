@@ -1,0 +1,66 @@
+name: AM294 Vendor Specific Purchase Bill-wise Adjustment Readonly Audit
+on:
+  push:
+    branches: [fix/vendor-specific-purchase-adjustment-20261230]
+    paths:
+      - '.github/workflows/qa-am294-vendor-purchase-adjustment.yml'
+      - 'deployment/audits/AM294_VENDOR_PURCHASE_ADJUSTMENT/inspect.php'
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: assam-motors-staging-control
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate read-only PHP audit
+        run: php -l deployment/audits/AM294_VENDOR_PURCHASE_ADJUSTMENT/inspect.php
+      - name: Configure verified staging SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for n in 1 2 3 4 5 6; do
+            if timeout 20 ssh-keyscan -4 -T 14 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y sshpass
+          fi
+      - name: Inspect exact Shyam Motors purchase and payment source read-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM294_VENDOR_PURCHASE_AUDIT"'
+          "${SCP[@]}" deployment/audits/AM294_VENDOR_PURCHASE_ADJUSTMENT/inspect.php "$REMOTE:~/AM294_VENDOR_PURCHASE_AUDIT/"
+          "${SSH[@]}" "$REMOTE" "php ~/AM294_VENDOR_PURCHASE_AUDIT/inspect.php '$ROOT'" | tee "$RUNNER_TEMP/am294-audit.txt"
+          grep -q AM294_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_ROWS_CHANGED "$RUNNER_TEMP/am294-audit.txt"
+      - name: Remove temporary SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
