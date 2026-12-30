@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+/** AM295 read-only vendor statement source and sample-row audit. */
+$root=realpath($argv[1]??'');
+if(!$root || basename($root)!=='assam-erp-staging' || !is_file($root.'/artisan')){fwrite(STDERR,"AM295_STOP_NOT_STAGING_ERP\n");exit(2);}
+chdir($root);require $root.'/vendor/autoload.php';$app=require $root.'/bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use Illuminate\Support\Facades\DB;use Illuminate\Support\Facades\Schema;
+function out(string $k,mixed $v):void{echo $k.' '.(is_string($v)?$v:json_encode($v,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_PARTIAL_OUTPUT_ON_ERROR)).PHP_EOL;}
+function cols(string $t,array $wanted):array{return Schema::hasTable($t)?array_values(array_intersect($wanted,Schema::getColumnListing($t))):[];}
+function row(string $t,array $where,array $wanted):array{if(!Schema::hasTable($t))return ['missing_table'=>true];$q=DB::table($t);foreach($where as $c=>$v){if(!Schema::hasColumn($t,$c))return ['missing_column'=>$c];$q->where($c,$v);}return $q->get(cols($t,$wanted))->map(fn($x)=>(array)$x)->all();}
+function scan(string $dir,array $needles,int $limit=45):void{
+ $abs=base_path($dir);if(!is_dir($abs))return;
+ foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($abs,FilesystemIterator::SKIP_DOTS)) as $f){
+  if(!$f->isFile()||$f->getSize()>1800000||!preg_match('/\.(php|js)$/i',$f->getFilename()))continue;
+  $lines=@file($f->getPathname(),FILE_IGNORE_NEW_LINES);if(!$lines)continue;$hits=[];
+  foreach($lines as $i=>$line)foreach($needles as $n)if(stripos($line,$n)!==false){$hits[]=[$i,$line];break;}
+  if(!$hits)continue;out('AM295_SOURCE_FILE',substr($f->getPathname(),strlen($root)+1));
+  foreach(array_slice($hits,0,$limit) as [$i,$line]){if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';out('AM295_SOURCE_LINE_'.($i+1),substr($line,0,450));}
+ }
+}
+out('AM295_AUDIT_BEGIN','READ_ONLY');
+$roots=['resources/views','app/Http/Controllers','app/Services','routes'];
+$terms=['Vendor Ledger','Vendor Statement','vendor statement','vendor ledger','vendor-ledger','vendor_statement','supplier ledger','supplier statement','Purchase Invoice · MULTI-PURCHASE','MULTI-PURCHASE','workshop_vendor_debit_uses','vendor_debit_uses','purchase allocation'];
+foreach($roots as $dir)scan($dir,$terms,55);
+$tables=['workshop_purchase_batches','workshop_purchases','workshop_payment_vouchers','workshop_payment_allocations','workshop_vendor_debit_uses','workshop_vendors'];
+foreach($tables as $t)out('AM295_TABLE_'.$t,cols($t,Schema::hasTable($t)?Schema::getColumnListing($t):[]));
+$batch='PB-261230183423-398';$purchase=[];
+foreach(['workshop_purchase_batches','workshop_purchases'] as $t){if(Schema::hasTable($t)){$col=Schema::hasColumn($t,'batch_no')?'batch_no':(Schema::hasColumn($t,'purchase_batch_no')?'purchase_batch_no':null);if($col)$purchase[$t]=row($t,[$col=>$batch],['id','batch_no','purchase_batch_no','purchase_no','vendor_id','grand_total','total_amount','round_off','record_status','created_at','job_card_id']);}}
+out('AM295_SAMPLE_PURCHASE',$purchase);
+$vouchers=[];if(Schema::hasTable('workshop_payment_vouchers')){$q=DB::table('workshop_payment_vouchers')->where('voucher_no','PAY-20261230-000169');$vouchers=$q->get(cols('workshop_payment_vouchers',['id','voucher_no','vendor_id','payee_type','payee_name','source_type','source_reference','amount','payment_date','record_status','reversed_at','created_at']))->map(fn($x)=>(array)$x)->all();}
+out('AM295_SAMPLE_PAYMENT',$vouchers);
+$ids=[];foreach($purchase as $rows)foreach($rows as $r)if((int)($r['vendor_id']??0)>0)$ids[]=(int)$r['vendor_id'];foreach($vouchers as $v)if((int)($v['vendor_id']??0)>0)$ids[]=(int)$v['vendor_id'];$ids=array_values(array_unique($ids));out('AM295_SAMPLE_VENDOR_IDS',$ids);
+if($ids && Schema::hasTable('workshop_vendors'))out('AM295_VENDOR_MASTER',row('workshop_vendors',['id'=>$ids[0]],['id','vendor_code','vendor_name','name']));
+if($vouchers && Schema::hasTable('workshop_vendor_debit_uses'))out('AM295_SAMPLE_PAYMENT_DEBIT_USES',row('workshop_vendor_debit_uses',['source_payment_voucher_id'=>(int)$vouchers[0]['id']],['id','source_payment_voucher_id','settlement_payment_voucher_id','amount','created_at']));
+if($vouchers && Schema::hasTable('workshop_payment_allocations'))out('AM295_SAMPLE_PAYMENT_ALLOCATIONS',row('workshop_payment_allocations',['payment_voucher_id'=>(int)$vouchers[0]['id']],['id','payment_voucher_id','purchase_id','purchase_batch_id','amount','created_at']));
+out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
