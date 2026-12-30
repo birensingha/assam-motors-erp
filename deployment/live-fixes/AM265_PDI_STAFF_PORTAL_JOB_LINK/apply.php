@@ -158,7 +158,7 @@ if (!str_contains($pdiController, '$jobCards = $this->jobCardRows();')) {
 if (!preg_match('/return\s+view\s*\(\s*[\'"]staff\.portal[\'"]\s*,\s*\[/s', $staffController)) {
     am265_fail('STAFF_PORTAL_VIEW_DATA_ANCHOR_MISSING');
 }
-if (preg_match_all('~[\\'"]assignedInspections[\\'"]\\s*=>\\s*\\$assignedInspections\\s*,~', $staffController) !== 1) {
+if (preg_match_all('~[\'"]assignedInspections[\'"]\s*=>\s*\$assignedInspections\s*,~', $staffController) !== 1) {
     am265_fail('STAFF_PORTAL_ASSIGNED_INSPECTIONS_DATA_ANCHOR_MISSING');
 }
 if (!str_contains($staffView, '<nav class="am225-nav"') ||
