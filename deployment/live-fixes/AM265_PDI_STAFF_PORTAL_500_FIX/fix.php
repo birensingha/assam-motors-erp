@@ -1,0 +1,83 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * AM265 Staff Portal Blade syntax hotfix.
+ * Staging-only, creates a backup and restores automatically if compiled PHP lint fails.
+ */
+$root = isset($argv[1]) ? realpath($argv[1]) : false;
+if (!$root || basename($root) !== 'assam-erp-staging' || !is_file($root . '/artisan')) {
+    fwrite(STDERR, "AM265_STOP_NOT_EXPECTED_STAGING_ROOT\n");
+    exit(2);
+}
+
+$relative = 'resources/views/staff/portal.blade.php';
+$view = $root . '/' . $relative;
+if (!is_file($view) || !is_writable($view)) {
+    fwrite(STDERR, "AM265_STOP_STAFF_PORTAL_VIEW_MISSING_OR_NOT_WRITABLE\n");
+    exit(2);
+}
+
+$old = '@if(($assignedPdiOrders??collect())->isNotEmpty())';
+$new = '@if(isset($assignedPdiOrders) && count($assignedPdiOrders) > 0)';
+$source = file_get_contents($view);
+if ($source === false) {
+    fwrite(STDERR, "AM265_STOP_STAFF_PORTAL_VIEW_READ_FAILED\n");
+    exit(2);
+}
+$count = substr_count($source, $old);
+if ($count !== 2) {
+    fwrite(STDERR, "AM265_STOP_EXPECTED_TWO_BLADE_CONDITIONS_FOUND_" . $count . "\n");
+    exit(2);
+}
+
+$backupDir = $root . '/storage/app/am-backups/AM265_PDI_STAFF_PORTAL_JOB_LINK';
+if (!is_dir($backupDir) && !mkdir($backupDir, 0700, true) && !is_dir($backupDir)) {
+    fwrite(STDERR, "AM265_STOP_BACKUP_DIRECTORY_FAILED\n");
+    exit(2);
+}
+$backup = $backupDir . '/staff-portal-blade-before-500-fix-' . date('Ymd-His') . '.bak';
+if (!copy($view, $backup)) {
+    fwrite(STDERR, "AM265_STOP_BACKUP_FAILED\n");
+    exit(2);
+}
+
+$updated = str_replace($old, $new, $source, $replaced);
+if ($replaced !== 2 || file_put_contents($view, $updated, LOCK_EX) === false) {
+    copy($backup, $view);
+    fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
+    exit(2);
+}
+
+try {
+    $app = require $root . '/bootstrap/app.php';
+    $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+    $kernel->bootstrap();
+
+    Illuminate\Support\Facades\Artisan::call('view:clear');
+
+    $compiler = app('blade.compiler');
+    $compiler->compile($view);
+    $compiled = $compiler->getCompiledPath($view);
+
+    $command = escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($compiled) . ' 2>&1';
+    exec($command, $output, $status);
+
+    if ($status !== 0) {
+        copy($backup, $view);
+        Illuminate\Support\Facades\Artisan::call('view:clear');
+        throw new RuntimeException("Compiled Staff Portal view failed PHP syntax check: " . implode("\n", $output));
+    }
+
+    echo "AM265_STAFF_PORTAL_BLADE_500_FIXED\n";
+    echo "Replaced conditions: " . $replaced . "\n";
+    echo "Compiled view PHP lint: PASS\n";
+    echo "Backup: " . $backup . "\n";
+} catch (Throwable $e) {
+    if (is_file($backup)) {
+        copy($backup, $view);
+        try { Illuminate\Support\Facades\Artisan::call('view:clear'); } catch (Throwable $ignored) {}
+    }
+    fwrite(STDERR, "AM265_STAFF_PORTAL_BLADE_FIX_FAILED: " . $e->getMessage() . "\n");
+    exit(1);
+}
