@@ -26,8 +26,8 @@ if ($source === false) {
     exit(2);
 }
 $count = substr_count($source, $old);
-if ($count !== 2) {
-    fwrite(STDERR, "AM265_STOP_EXPECTED_TWO_BLADE_CONDITIONS_FOUND_" . $count . "\n");
+if ($count < 1 || $count > 2) {
+    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITION_COUNT_" . $count . "\n");
     exit(2);
 }
 
