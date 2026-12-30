@@ -37,7 +37,7 @@ function am295_verify():void{
     am295_ok(str_contains($service,'as adjusted_amount'),'ADJUSTED_AMOUNT_QUERY');
     am295_ok(str_contains($service,'as adjusted_source'),'ADJUSTED_SOURCE_QUERY');
     am295_ok(str_contains($view,'Adjusted Amount'),'VIEW_COLUMN_HEADER');
-    am295_ok(str_contains($view,"$e['adjusted_amount'] ?? 0"),'VIEW_AMOUNT_BINDING');
+    am295_ok(str_contains($view,chr(36)."e['adjusted_amount'] ?? 0"),'VIEW_AMOUNT_BINDING');
     am295_ok(str_contains($view,'$e[\'adjusted_source\']'),'VIEW_SOURCE_BINDING');
     $compiled=app('blade.compiler')->compileString($view);
     am295_ok(is_string($compiled)&&strlen($compiled)>strlen($view),'BLADE_COMPILE');
@@ -62,7 +62,9 @@ if(str_contains($service,$marker) && str_contains($view,$marker)){
     echo "AM295_VENDOR_STATEMENT_ADJUSTMENT_DISPLAY_ALREADY_APPLIED\n";
     exit(0);
 }
-$oldSelect="        $unifiedPayments = $upq->select(['p.id','p.voucher_no as entry_no','p.payment_date as entry_date','p.amount','p.payment_mode','p.reference_no','p.notes','p.source_type','p.source_reference','jc.job_no','jc.vehicle_reg_no'])->orderBy('p.payment_date')->orderBy('p.id')->get();";
+$oldSelect=<<<'PHP'
+        $unifiedPayments = $upq->select(['p.id','p.voucher_no as entry_no','p.payment_date as entry_date','p.amount','p.payment_mode','p.reference_no','p.notes','p.source_type','p.source_reference','jc.job_no','jc.vehicle_reg_no'])->orderBy('p.payment_date')->orderBy('p.id')->get();
+PHP;
 $newSelect=<<<'PHP'
         // AM295_VENDOR_STATEMENT_ADJUSTMENT_DISPLAY: informational only; never include this amount in debit/credit totals.
         $adjustmentFields = \Illuminate\Support\Facades\Schema::hasTable('workshop_vendor_debit_uses')
