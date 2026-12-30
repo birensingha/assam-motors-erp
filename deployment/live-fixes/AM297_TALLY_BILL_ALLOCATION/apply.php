@@ -84,12 +84,12 @@ $targets=[
 $files=[];foreach($targets as $relative)$files[$relative]=file_get_contents(base_path($relative));
 
 $oldDuplicate=<<<'JS'
-  entries.filter(x=>x.kind==='VENDOR'&&oslIds.has(x.id))
-         .forEach(x=>entries.push({...x,kind:'OSL_VENDOR',group:'OSL Vendor'}));
+ entries.filter(x=>x.kind==='VENDOR'&&oslIds.has(x.id))
+        .forEach(x=>entries.push({...x,kind:'OSL_VENDOR',group:'OSL Vendor'}));
 JS;
 $newDuplicate=<<<'JS'
-  entries.filter(x=>x.kind==='VENDOR'&&oslIds.has(x.id))
-         .forEach(x=>{x.group='Vendor / OSL Vendor';});
+ entries.filter(x=>x.kind==='VENDOR'&&oslIds.has(x.id))
+        .forEach(x=>{x.group='Vendor / OSL Vendor';});
 JS;
 am297_replace($files['resources/views/payments/create.blade.php'],$oldDuplicate,$newDuplicate,'PAYMENT_TO_VENDOR_OSL_DEDUP');
 
