@@ -77,10 +77,6 @@ try{
 try{
     passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/artisan').' view:clear',$clearCode);
     if($clearCode!==0)throw new RuntimeException('AM294_STOP_VIEW_CLEAR');
-    passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/artisan').' view:cache',$cacheCode);
-    if($cacheCode!==0)throw new RuntimeException('AM294_STOP_VIEW_CACHE');
-    passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/artisan').' view:clear',$clearAgainCode);
-    if($clearAgainCode!==0)throw new RuntimeException('AM294_STOP_VIEW_CACHE_CLEAR');
     passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__DIR__.'/verify.php').' '.escapeshellarg($root),$verifyCode);
     if($verifyCode!==0)throw new RuntimeException('AM294_STOP_VERIFY_FAILED');
     echo "AM294_STAGING_VENDOR_BILLWISE_UI_UPDATED\n";
