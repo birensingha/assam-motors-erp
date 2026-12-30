@@ -23,7 +23,7 @@ ok(str_contains($view,'Other vendors are excluded'),'OTHER_VENDOR_NOTICE');
 $compiled=$app->make('blade.compiler')->compileString($view);
 $tmp=tempnam(sys_get_temp_dir(),'am294_blade_');
 file_put_contents($tmp,$compiled);
-exec(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($tmp).' 2>&1',$lint,$status);
+passthru(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($tmp),$status);
 @unlink($tmp);
 ok($status===0,'BLADE_COMPILE_LINT');
 ok(Schema::hasTable('workshop_vendor_debit_uses'),'DEBIT_USE_TABLE');
