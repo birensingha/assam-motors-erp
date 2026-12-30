@@ -61,7 +61,7 @@ jobs:
             SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
             SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
           fi
-          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM298_ON_ACCOUNT_REALLOCATION"'
+          "${SSH[@]}" "$REMOTE" 'mkdir -p "$HOME/AM298_ON_ACCOUNT_REALLOCATION/src"'
           "${SCP[@]}" deployment/live-fixes/AM298_ON_ACCOUNT_REALLOCATION/apply.php deployment/live-fixes/AM298_ON_ACCOUNT_REALLOCATION/verify.php "$REMOTE:~/AM298_ON_ACCOUNT_REALLOCATION/"
           "${SCP[@]}" deployment/live-fixes/AM298_ON_ACCOUNT_REALLOCATION/src/AdminVendorBillAllocationController.php deployment/live-fixes/AM298_ON_ACCOUNT_REALLOCATION/src/purchase.blade.php "$REMOTE:~/AM298_ON_ACCOUNT_REALLOCATION/src/"
           "${SSH[@]}" "$REMOTE" "php ~/AM298_ON_ACCOUNT_REALLOCATION/apply.php '$ROOT'" | tee "$RUNNER_TEMP/am298-apply.txt"
