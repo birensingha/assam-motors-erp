@@ -251,7 +251,9 @@ final class AdminVendorBillAllocationController extends Controller
                 'ref'=>(string)$ref,'type'=>$bill['type']==='OSL'?'OSL_JOB':'PURCHASE_INVOICE',
                 'key'=>$bill['type']==='OSL'?$ref:'PURCHASE_INVOICE::'.$ref,
                 'label'=>$bill['bill_no'].' · '.($bill['type']==='OSL'?'OSL':'Parts'),
-                'vendor_id'=>$vendorId,'outstanding'=>round(min((float)$amount,max(0,(float)$bill['total']-(float)$bill['returns']-(float)$bill['direct_paid']-(float)$bill['allocated']+(float)$amount)),2),
+                $maxDue=round(max(0,(float)$bill['total']-(float)$bill['returns']-(float)$bill['direct_paid']-(float)$bill['allocated']+(float)$amount),2);
+                $reallocatable=min((float)$amount,$maxDue);
+                'vendor_id'=>$vendorId,'outstanding'=>round($reallocatable,2),
                 'current_amount'=>round((float)$amount,2),'date'=>$bill['purchase_date'],
                 'job_no'=>$bill['job_no'],'vehicle_reg_no'=>$bill['vehicle_reg_no'],
             ];
