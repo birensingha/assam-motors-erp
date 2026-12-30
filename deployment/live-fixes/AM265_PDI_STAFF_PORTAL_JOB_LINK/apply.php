@@ -215,12 +215,10 @@ if ($staffControllerNew === null || $assignedDataCount !== 1) am265_fail('STAFF_
 $staffNavStart = strpos($staffView, '<nav class="am225-nav"');
 $staffNavClose = $staffNavStart === false ? false : strpos($staffView, '</nav>', $staffNavStart);
 if ($staffNavClose === false) am265_fail('STAFF_NAV_CLOSE_NOT_FOUND');
-$staffViewNew = substr_replace(
-    $staffView,
-    "\n@if(($assignedPdiOrders??collect())->isNotEmpty())<a href=\"#am265-my-pdi\">🧾 My PDI Work</a>@endif\n",
-    $staffNavClose,
-    0
-);
+$staffNavLink = <<<'BLADE'
+@if(isset($assignedPdiOrders) && count($assignedPdiOrders) > 0)<a href="#am265-my-pdi">🧾 My PDI Work</a>@endif
+BLADE;
+$staffViewNew = substr_replace($staffView, "\n" . $staffNavLink . "\n", $staffNavClose, 0);
 
 $pdiSection = <<<'BLADE'
 {{-- AM265_PDI_STAFF_PORTAL_JOB_LINK_20261230: customer PDI Sale tasks, separate from Job Card inspection. --}}
