@@ -75,7 +75,7 @@ MARKER;
       ['resources/views/vendors/ledger.blade.php',$ledgerView],
       ['resources/views/finance/vendor-document-reference.blade.php',$referenceView],
     ] as [$relative,$view]){
-        $compiled=$app->make('blade.compiler')->compileString($view);
+        $compiled=app('blade.compiler')->compileString($view);
         $tmp=tempnam(sys_get_temp_dir(),'am296_blade_');
         if($tmp===false)throw new RuntimeException('AM296_VERIFY_FAIL_BLADE_TEMP');
         file_put_contents($tmp,$compiled);
