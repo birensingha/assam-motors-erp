@@ -161,7 +161,7 @@ if (!preg_match('/return\s+view\s*\(\s*[\'"]staff\.portal[\'"]\s*,\s*\[/s', $sta
 if (!str_contains($staffController, "'assignedInspections'=>$assignedInspections,")) {
     am265_fail('STAFF_PORTAL_ASSIGNED_INSPECTIONS_DATA_ANCHOR_MISSING');
 }
-if (!str_contains($staffView, '<nav class="am225-nav"')) ||
+if (!str_contains($staffView, '<nav class="am225-nav"') ||
     !str_contains($staffView, '{{-- P29_ACTIVE_STAFF_INSPECTION')) {
     am265_fail('STAFF_PORTAL_VIEW_INSERTION_ANCHOR_MISSING');
 }
