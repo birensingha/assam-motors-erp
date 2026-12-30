@@ -34,4 +34,16 @@ $ids=[];foreach($purchase as $rows)foreach($rows as $r)if((int)($r['vendor_id']?
 if($ids && Schema::hasTable('workshop_vendors'))out('AM295_VENDOR_MASTER',row('workshop_vendors',['id'=>$ids[0]],['id','vendor_code','vendor_name','name']));
 if($vouchers && Schema::hasTable('workshop_vendor_debit_uses'))out('AM295_SAMPLE_PAYMENT_DEBIT_USES',row('workshop_vendor_debit_uses',['source_payment_voucher_id'=>(int)$vouchers[0]['id']],['id','source_payment_voucher_id','settlement_payment_voucher_id','amount','created_at']));
 if($vouchers && Schema::hasTable('workshop_payment_allocations'))out('AM295_SAMPLE_PAYMENT_ALLOCATIONS',row('workshop_payment_allocations',['payment_voucher_id'=>(int)$vouchers[0]['id']],['id','payment_voucher_id','purchase_id','purchase_batch_id','amount','created_at']));
+
+function dumpFile(string $relative,int $max=700):void{
+ $path=base_path($relative);if(!is_file($path)){out('AM295_DUMP_MISSING',$relative);return;}
+ $lines=file($path,FILE_IGNORE_NEW_LINES);out('AM295_DUMP_FILE',$relative.' '.count($lines).' lines');
+ foreach(array_slice($lines,0,$max) as $i=>$line){if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';out('AM295_DUMP_LINE_'.($i+1),substr($line,0,520));}
+}
+dumpFile('resources/views/vendors/ledger.blade.php',500);
+scan('routes',['erp.vendors.ledger','vendors.ledger','AdminVendorPageController','AdminVendorLedgerController'],70);
+scan('app/Http/Controllers/Web',['function ledger','function showLedger','vendors.ledger','VendorLedger','workshop_vendor_debit_uses','debit_uses'],90);
+if(Schema::hasTable('workshop_payment_vouchers'))out('AM295_SETTLEMENT_VOUCHER_171',row('workshop_payment_vouchers',['id'=>171],['id','voucher_no','payment_date','source_type','source_id','source_reference','job_card_id','payee_type','vendor_id','payee_name','amount','payment_mode','account_name','reference_no','notes','record_status','created_at']));
+if(Schema::hasTable('workshop_vendor_debit_uses'))out('AM295_DEBIT_USE_ROW_7',row('workshop_vendor_debit_uses',['id'=>7],['id','source_payment_voucher_id','settlement_payment_voucher_id','vendor_id','amount','request_key','created_at']));
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
