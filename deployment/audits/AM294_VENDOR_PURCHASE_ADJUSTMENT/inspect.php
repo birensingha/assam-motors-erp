@@ -156,4 +156,43 @@ if(count($purchaseVendorIds)===1 && Schema::hasTable('workshop_vendors')){
         out('AM294_VENDOR_ONLY_AVAILABLE_DEBIT_REFERENCES',$list);
     }
 }
+// Locate the exact UI/JS implementation without dumping the whole application.
+foreach(['resources/views/purchases','resources/views/payments','resources/views/expenses'] as $dir){
+    $abs=base_path($dir);
+    if(!is_dir($abs)){out('AM294_VIEW_DIR_MISSING',$dir);continue;}
+    foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($abs,FilesystemIterator::SKIP_DOTS)) as $f){
+        if(!$f->isFile() || !preg_match('/\.(php|js)$/i',$f->getFilename()))continue;
+        out('AM294_VIEW_FILE',substr($f->getPathname(),strlen($root)+1));
+    }
+}
+$searchRoots=['resources/views','public/js','app/Services','app/Http/Controllers/Web'];
+$needles=['bill-wise','billwise','vendor debit','vendor_debit','VendorDocumentDebitService','AM_VENDOR_DOCUMENT_REFERENCE_V1','Existing Payment','Reference Type','OA-PAY','debit adjustment'];
+foreach($searchRoots as $dir){
+    $abs=base_path($dir);if(!is_dir($abs))continue;
+    foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($abs,FilesystemIterator::SKIP_DOTS)) as $f){
+        if(!$f->isFile() || $f->getSize()>2000000 || !preg_match('/\.(php|js)$/i',$f->getFilename()))continue;
+        $lines=@file($f->getPathname(),FILE_IGNORE_NEW_LINES);
+        if(!$lines)continue;
+        $matches=[];
+        foreach($lines as $i=>$line){
+            foreach($needles as $needle)if(stripos($line,$needle)!==false){$matches[]=[$i,$line];break;}
+        }
+        if(!$matches)continue;
+        out('AM294_SEARCH_FILE',substr($f->getPathname(),strlen($root)+1));
+        foreach(array_slice($matches,0,35) as [$i,$line]){
+            if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';
+            out('AM294_SEARCH_LINE_'.($i+1),substr($line,0,420));
+        }
+    }
+}
+// Print purchase form's complete Blade source around the form and submit scripts.
+$purchaseView=base_path('resources/views/purchases/create.blade.php');
+if(is_file($purchaseView)){
+    $lines=file($purchaseView,FILE_IGNORE_NEW_LINES);
+    for($i=347;$i<count($lines);$i++){
+        $line=$lines[$i];
+        if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';
+        out('AM294_PURCHASE_VIEW_LINE_'.($i+1),substr($line,0,500));
+    }
+}
 echo "AM294_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_ROWS_CHANGED\n";
