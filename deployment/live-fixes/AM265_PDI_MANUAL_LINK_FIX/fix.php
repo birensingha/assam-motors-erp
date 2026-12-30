@@ -329,7 +329,6 @@ if ($viewNew === null || $scriptCount !== 1) {
     exit(2);
 }
 
-$controllerNew = str_replace($controllerNew === $controller ? '' : $marker, $marker, $controllerNew);
 // Verify all in-memory replacements occurred exactly once.
 if ($validationCount !== 1 || $identityCount !== 1 || $closureCount !== 1 || $auditCount !== 1) {
     fwrite(STDERR, "AM265_STOP_INCOMPLETE_CONTROLLER_PATCH\n");
