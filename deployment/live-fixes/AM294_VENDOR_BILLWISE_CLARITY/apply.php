@@ -28,7 +28,7 @@ $replace=function(string $old,string $new,string $name,int $count=1)use(&$update
     $updated=str_replace($old,$new,$updated);
 };
 $replace(
-"  function choice(){\n     return rows.find(x=>String(x.voucher_id)===ref.value && String(x.vendor_id)===String(vendor.value));\n  }",
+" function choice(){\n     return rows.find(x=>String(x.voucher_id)===ref.value && String(x.vendor_id)===String(vendor.value));\n  }",
 "  /* AM294_VENDOR_BILLWISE_LABELS: show the actual vendor and payment purpose. */\n  const typeName = type => ({ON_ACCOUNT:'ON ACCOUNT',ADVANCE:'ADVANCE',NEW_REFERENCE:'NEW REFERENCE'})[String(type||'')] || 'VENDOR PAYMENT';\n  const sourceLabel = s => [String(s.vendor_name||'Vendor'),typeName(s.payment_type),String(s.reference||'')].filter(Boolean).join(' · ');\n  const vendorText = () => { const opt=vendor.options[vendor.selectedIndex]; return opt ? opt.textContent.trim() : 'selected vendor'; };\n  function choice(){\n     return rows.find(x=>String(x.voucher_id)===ref.value && String(x.vendor_id)===String(vendor.value));\n  }",
 'LABEL_HELPERS'
 );
