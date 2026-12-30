@@ -26,8 +26,10 @@ if ($source === false) {
     exit(2);
 }
 $count = substr_count($source, $old);
-if ($count < 1 || $count > 2) {
-    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITION_COUNT_" . $count . "\n");
+$brokenNav = '@if((??collect())->isNotEmpty())';
+$brokenNavCount = substr_count($source, $brokenNav);
+if ($count !== 1 || $brokenNavCount !== 1) {
+    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITIONS_SECTION_" . $count . "_NAV_" . $brokenNavCount . "\n");
     exit(2);
 }
 foreach (explode("\n", $source) as $lineNumber => $sourceLine) {
@@ -48,7 +50,8 @@ if (!copy($view, $backup)) {
 }
 
 $updated = str_replace($old, $new, $source, $replaced);
-if ($replaced !== $count || file_put_contents($view, $updated, LOCK_EX) === false) {
+$updated = str_replace($brokenNav, $new, $updated, $brokenNavReplaced);
+if ($replaced !== $count || $brokenNavReplaced !== $brokenNavCount || file_put_contents($view, $updated, LOCK_EX) === false) {
     copy($backup, $view);
     fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
     exit(2);
