@@ -582,8 +582,14 @@ PHP;
 am296_replace($files['app/Services/VendorDocumentDebitService.php'],$files['app/Services/VendorDocumentDebitService.php'],$documentService,'MULTI_REFERENCE_DOCUMENT_SERVICE');
 
 /* 6) Keep success messaging focused on the purchase and allocation, not the internal zero-cash voucher number. */
-$oldMessage="return redirect()->route('erp.purchases.show', ['purchase'=>$firstId])\n            ->with('success', 'Purchase batch '.$result['batch_no'].' saved successfully.'.(!empty($result['reference_settlement'])?' Existing payment adjusted via '.$result['reference_settlement'].'; no new cash.':''));";
-$newMessage="return redirect()->route('erp.purchases.show', ['purchase'=>$firstId])\n            ->with('success', 'Purchase batch '.$result['batch_no'].' saved successfully.'.(!empty($result['reference_settlement'])?' Existing vendor payment(s) allocated; no new cash/bank payment.':''));";
+$oldMessage = <<<'PHP'
+return redirect()->route('erp.purchases.show', ['purchase'=>$firstId])
+            ->with('success', 'Purchase batch '.$result['batch_no'].' saved successfully.'.(!empty($result['reference_settlement'])?' Existing payment adjusted via '.$result['reference_settlement'].'; no new cash.':''));
+PHP;
+$newMessage = <<<'PHP'
+return redirect()->route('erp.purchases.show', ['purchase'=>$firstId])
+            ->with('success', 'Purchase batch '.$result['batch_no'].' saved successfully.'.(!empty($result['reference_settlement'])?' Existing vendor payment(s) allocated; no new cash/bank payment.':''));
+PHP;
 am296_replace($files['app/Http/Controllers/Web/AdminPurchasePageController.php'],$oldMessage,$newMessage,'PURCHASE_SUCCESS_MESSAGE');
 
 $backup=$root.'/storage/app/am-backups/AM296_VENDOR_LEDGER_MULTI_ADJUSTMENT';
