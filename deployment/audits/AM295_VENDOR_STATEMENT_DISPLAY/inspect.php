@@ -9,6 +9,7 @@ function out(string $k,mixed $v):void{echo $k.' '.(is_string($v)?$v:json_encode(
 function cols(string $t,array $wanted):array{return Schema::hasTable($t)?array_values(array_intersect($wanted,Schema::getColumnListing($t))):[];}
 function row(string $t,array $where,array $wanted):array{if(!Schema::hasTable($t))return ['missing_table'=>true];$q=DB::table($t);foreach($where as $c=>$v){if(!Schema::hasColumn($t,$c))return ['missing_column'=>$c];$q->where($c,$v);}return $q->get(cols($t,$wanted))->map(fn($x)=>(array)$x)->all();}
 function scan(string $dir,array $needles,int $limit=45):void{
+ global $root;
  $abs=base_path($dir);if(!is_dir($abs))return;
  foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($abs,FilesystemIterator::SKIP_DOTS)) as $f){
   if(!$f->isFile()||$f->getSize()>1800000||!preg_match('/\.(php|js)$/i',$f->getFilename()))continue;
