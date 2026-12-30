@@ -44,21 +44,21 @@ $replace(
 "       hint.textContent='Selected: '+sourceLabel(s)+' · Original source ref '+String(s.original_reference||s.reference||'—')+' · Available ₹'+Number(s.available).toFixed(2)+' · No new cash payment.';",
 'SELECTED_SOURCE_HINT'
 );
-$replace(
-"        hint.textContent='Select an available existing payment to adjust. Leave blank to save unpaid.';",
-"        hint.textContent=vendor.value ? 'Showing only '+vendorText()+' debit references. Select one to adjust, or leave blank to save unpaid.' : 'Select a vendor first; only that vendor’s available debit references will appear.';",
-'UNSELECTED_VENDOR_HINT'
-);
-$replace(
-"       const label='Against Reference · '+x.reference+' · ₹'+Number(x.available).toFixed(2);",
-"       const label=sourceLabel(x)+' · ₹'+Number(x.available).toFixed(2)+' available';",
-'OPTION_VENDOR_TYPE_LABEL'
-);
-$replace(
-"     if(ref.options.length===1)hint.textContent=vendorId?'No unused vendor payment references available.':'Select a vendor first.';",
-"     if(ref.options.length===1)hint.textContent=vendorId?'No unused debit references available for '+vendorText()+'.':'Select a vendor first.';\n     else hint.textContent='Showing '+(ref.options.length-1)+' available debit reference(s) for '+vendorText()+'. Other vendors are excluded.';",
-'EMPTY_AND_COUNT_HINT'
-);
+$unselectedPattern="/([ \t]*)hint\.textContent='Select an available existing payment to adjust\. Leave blank to save unpaid\.';/";
+$unselectedCount=0;
+$updated=preg_replace_callback($unselectedPattern,function($m){$i=$m[1];return $i."hint.textContent=vendor.value ? 'Showing only '+vendorText()+' debit references. Select one to adjust, or leave blank to save unpaid.' : 'Select a vendor first; only that vendor’s available debit references will appear.';";},$updated,1,$unselectedCount);
+echo 'AM294_ANCHOR_UNSELECTED_VENDOR_HINT='.($unselectedCount===1?'PASS':'FAIL_'.$unselectedCount)."\\n";
+if($unselectedCount!==1)throw new RuntimeException('AM294_STOP_SOURCE_DRIFT_UNSELECTED_VENDOR_HINT');
+$optionPattern="/([ \t]*)const label='Against Reference · '\+x\.reference\+' · ₹'\+Number\(x\.available\)\.toFixed\(2\);/";
+$optionCount=0;
+$updated=preg_replace_callback($optionPattern,function($m){return $m[1]."const label=sourceLabel(x)+' · ₹'+Number(x.available).toFixed(2)+' available';";},$updated,1,$optionCount);
+echo 'AM294_ANCHOR_OPTION_VENDOR_TYPE_LABEL='.($optionCount===1?'PASS':'FAIL_'.$optionCount)."\\n";
+if($optionCount!==1)throw new RuntimeException('AM294_STOP_SOURCE_DRIFT_OPTION_VENDOR_TYPE_LABEL');
+$emptyPattern="/([ \t]*)if\(ref\.options\.length===1\)hint\.textContent=vendorId\?'No unused vendor payment references available\.'\:'Select a vendor first\.';/";
+$emptyCount=0;
+$updated=preg_replace_callback($emptyPattern,function($m){$i=$m[1];return $i."if(ref.options.length===1)hint.textContent=vendorId?'No unused debit references available for '+vendorText()+'.':'Select a vendor first.';\\n".$i."else hint.textContent='Showing '+(ref.options.length-1)+' available debit reference(s) for '+vendorText()+'. Other vendors are excluded.';";},$updated,1,$emptyCount);
+echo 'AM294_ANCHOR_EMPTY_AND_COUNT_HINT='.($emptyCount===1?'PASS':'FAIL_'.$emptyCount)."\\n";
+if($emptyCount!==1)throw new RuntimeException('AM294_STOP_SOURCE_DRIFT_EMPTY_AND_COUNT_HINT');
 if($updated===$source)throw new RuntimeException('AM294_STOP_NO_SOURCE_CHANGE');
 if(substr_count($updated,$marker)!==1)throw new RuntimeException('AM294_STOP_MARKER_COUNT');
 if(!str_contains($updated,"rows.filter(x=>String(x.vendor_id)===vendorId)"))throw new RuntimeException('AM294_STOP_VENDOR_FILTER_REMOVED');
