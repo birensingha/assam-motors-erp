@@ -20,18 +20,25 @@ if(substr_count($source,$marker)>0){
     passthru(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__DIR__.'/verify.php').' '.escapeshellarg($root),$code);
     exit($code);
 }
-$updated=$source;
+$updated=str_replace(["\r\n","\r"],"\n",$source);
 $replace=function(string $old,string $new,string $name,int $count=1)use(&$updated):void{
     $n=substr_count($updated,$old);
     echo "AM294_ANCHOR_{$name}=".($n===$count?'PASS':'FAIL_'.$n)."\n";
     if($n!==$count)throw new RuntimeException('AM294_STOP_SOURCE_DRIFT_'.$name);
     $updated=str_replace($old,$new,$updated);
 };
-$replace(
-" function choice(){\n     return rows.find(x=>String(x.voucher_id)===ref.value && String(x.vendor_id)===String(vendor.value));\n  }",
-"  /* AM294_VENDOR_BILLWISE_LABELS: show the actual vendor and payment purpose. */\n  const typeName = type => ({ON_ACCOUNT:'ON ACCOUNT',ADVANCE:'ADVANCE',NEW_REFERENCE:'NEW REFERENCE'})[String(type||'')] || 'VENDOR PAYMENT';\n  const sourceLabel = s => [String(s.vendor_name||'Vendor'),typeName(s.payment_type),String(s.reference||'')].filter(Boolean).join(' · ');\n  const vendorText = () => { const opt=vendor.options[vendor.selectedIndex]; return opt ? opt.textContent.trim() : 'selected vendor'; };\n  function choice(){\n     return rows.find(x=>String(x.voucher_id)===ref.value && String(x.vendor_id)===String(vendor.value));\n  }",
-'LABEL_HELPERS'
-);
+$choicePattern='/([ \\t]*)function choice\\(\\)\\{\\R[ \\t]*return rows\\.find\\(x=>String\\(x\\.voucher_id\\)===ref\\.value && String\\(x\\.vendor_id\\)===String\\(vendor\\.value\\)\\);\\R[ \\t]*\\}/';
+$choiceCount=0;
+$updated=preg_replace_callback($choicePattern,function($m){
+    $i=$m[1];
+    return $i."/* AM294_VENDOR_BILLWISE_LABELS: show actual vendor and payment purpose. */\\n".
+        $i."const typeName = type => ({ON_ACCOUNT:'ON ACCOUNT',ADVANCE:'ADVANCE',NEW_REFERENCE:'NEW REFERENCE'})[String(type||'')] || 'VENDOR PAYMENT';\\n".
+        $i."const sourceLabel = s => [String(s.vendor_name||'Vendor'),typeName(s.payment_type),String(s.reference||'')].filter(Boolean).join(' · ');\\n".
+        $i."const vendorText = () => { const opt=vendor.options[vendor.selectedIndex]; return opt ? opt.textContent.trim() : 'selected vendor'; };\\n".
+        $i."function choice(){\\n".$i."     return rows.find(x=>String(x.voucher_id)===ref.value && String(x.vendor_id)===String(vendor.value));\\n".$i."  }";
+},$updated,1,$choiceCount);
+echo 'AM294_ANCHOR_LABEL_HELPERS='.($choiceCount===1?'PASS':'FAIL_'.$choiceCount)."\\n";
+if($choiceCount!==1)throw new RuntimeException('AM294_STOP_SOURCE_DRIFT_LABEL_HELPERS');
 $replace(
 "       hint.textContent='Against Reference · '+s.reference+' · Available ₹'+Number(s.available).toFixed(2)+' · No new cash payment.';",
 "       hint.textContent='Selected: '+sourceLabel(s)+' · Original source ref '+String(s.original_reference||s.reference||'—')+' · Available ₹'+Number(s.available).toFixed(2)+' · No new cash payment.';",
