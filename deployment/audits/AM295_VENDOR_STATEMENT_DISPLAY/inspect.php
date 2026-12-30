@@ -91,4 +91,12 @@ if(Schema::hasTable('workshop_payment_vouchers')){
 if(Schema::hasTable('workshop_purchase_batches'))out('AM295_FULL_PURCHASE_BATCH_110',DB::table('workshop_purchase_batches')->where('id',110)->first()?(array)DB::table('workshop_purchase_batches')->where('id',110)->first():null);
 if(Schema::hasTable('workshop_payment_allocations'))out('AM295_ALL_ALLOCATIONS_169',DB::table('workshop_payment_allocations')->where('payment_voucher_id',169)->get()->map(fn($x)=>(array)$x)->all());
 
+
+printRange('app/Services/PurchaseService.php',195,380);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',300,370);
+printRange('app/Services/VendorDocumentDebitService.php',1,135);
+printRange('app/Services/MultiPurchasePaymentService.php',1,184);
+printRange('app/Services/VendorService.php',100,235);
+printRange('resources/views/purchases/create.blade.php',85,190);
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
