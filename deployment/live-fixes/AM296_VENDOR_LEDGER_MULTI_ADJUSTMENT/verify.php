@@ -19,7 +19,7 @@ ok(!str_contains($vendorService,'adjusted_amount')&&!str_contains($vendorService
 ok(!str_contains($ledgerView,'Adjusted Amount')&&!str_contains($ledgerView,'adjusted_amount'),'NO_ADJUSTED_COLUMN');
 ok(str_contains($referenceView,'AM296_VENDOR_MULTI_REFERENCE_ADJUSTMENT'),'MULTI_REFERENCE_UI');
 ok(str_contains($referenceView,'Add another payment'),'ADD_REFERENCE_BUTTON');
-ok(str_contains($documentService,"'am_matches'=>['nullable','array','max:30']'),'MULTI_REFERENCE_SERVER_VALIDATION');
+ok(str_contains($documentService, "'am_matches'=>['nullable','array','max:30']"), 'MULTI_REFERENCE_SERVER_VALIDATION');
 ok(str_contains($documentService,"'vendor_debits'=>$vendorDebits"),'MULTI_REFERENCE_SETTLEMENT');
 ok(str_contains($debitService,"'voucher_no'=>(string)$p->voucher_no"),'OLD_VOUCHER_DISPLAY');
 
