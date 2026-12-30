@@ -43,7 +43,7 @@ if (!copy($view, $backup)) {
 }
 
 $updated = str_replace($old, $new, $source, $replaced);
-if ($replaced !== 2 || file_put_contents($view, $updated, LOCK_EX) === false) {
+if ($replaced !== $count || file_put_contents($view, $updated, LOCK_EX) === false) {
     copy($backup, $view);
     fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
     exit(2);
