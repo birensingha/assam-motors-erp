@@ -163,10 +163,19 @@ $files['resources/views/vendors/ledger.blade.php']=str_replace(
 );
 
 /* 3) Expose old payment voucher numbers in the same-vendor available-source list. */
+$oldSourceVoucher = <<<'SOURCE'
+                'voucher_id'=>(int)$p->id,
+                'vendor_id'=>(int)$p->vendor_id,
+SOURCE;
+$newSourceVoucher = <<<'SOURCE'
+                'voucher_id'=>(int)$p->id,
+                'voucher_no'=>(string)$p->voucher_no,
+                'vendor_id'=>(int)$p->vendor_id,
+SOURCE;
 am296_replace(
     $files['app/Services/VendorDebitSettlementService.php'],
-    "                'voucher_id'=>(int)$p->id,\n                'vendor_id'=>(int)$p->vendor_id,",
-    "                'voucher_id'=>(int)$p->id,\n                'voucher_no'=>(string)$p->voucher_no,\n                'vendor_id'=>(int)$p->vendor_id,",
+    $oldSourceVoucher,
+    $newSourceVoucher,
     'SOURCE_VOUCHER_NUMBER'
 );
 
