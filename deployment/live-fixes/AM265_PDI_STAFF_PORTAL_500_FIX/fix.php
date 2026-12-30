@@ -50,6 +50,7 @@ if ($replaced !== $count || file_put_contents($view, $updated, LOCK_EX) === fals
 }
 
 try {
+    require_once $root . '/vendor/autoload.php';
     $app = require $root . '/bootstrap/app.php';
     $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
     $kernel->bootstrap();
