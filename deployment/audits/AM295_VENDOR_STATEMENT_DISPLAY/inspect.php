@@ -144,4 +144,13 @@ scan('resources/views',['OBL Vendor','OBL_VENDOR','OBL VENDOR','vendor_id','paye
 scan('app/Http/Controllers/Web',['OBL Vendor','OBL_VENDOR','OBL VENDOR','payee_category','vendors()','function create','function storePayment','payableSources'],120);
 scan('app/Services',['OBL Vendor','OBL_VENDOR','OBL VENDOR','function vendors','function payableSources','workshop_osl_vendors','workshop_vendor_masters'],120);
 
+
+/* AM297 detail surfaces for the bill-allocation action. */
+dumpFile('resources/views/payments/show.blade.php',800);
+dumpFile('resources/views/workshop-controls/payment-voucher-edit.blade.php',900);
+dumpFile('resources/views/workshop-controls/payment-voucher-register.blade.php',600);
+dumpFile('resources/views/purchases/show.blade.php',180);
+dumpFile('resources/views/vendors/ledger.blade.php',420);
+dumpFile('app/Http/Controllers/Web/AdminPaymentVoucherEditController.php',300);
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
