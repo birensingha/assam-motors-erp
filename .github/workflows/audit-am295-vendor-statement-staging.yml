@@ -1,7 +1,7 @@
 name: AM295 Vendor Statement Adjustment Display AUDIT STAGING
 on:
   push:
-    branches: [fix/vendor-statement-adjustment-display-am295]
+    branches: [main]
     paths:
       - '.github/workflows/audit-am295-vendor-statement-staging.yml'
       - 'deployment/audits/AM295_VENDOR_STATEMENT_DISPLAY/**'
