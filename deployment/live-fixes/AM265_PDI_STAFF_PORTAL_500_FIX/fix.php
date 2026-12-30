@@ -28,33 +28,34 @@ if ($source === false) {
 $count = substr_count($source, $old);
 $brokenNav = '@if((??collect())->isNotEmpty())';
 $brokenNavCount = substr_count($source, $brokenNav);
-if ($count !== 1 || $brokenNavCount !== 1) {
-    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITIONS_SECTION_" . $count . "_NAV_" . $brokenNavCount . "\n");
+$alreadyFixedCount = substr_count($source, $new);
+$needsFix = ($count === 1 && $brokenNavCount === 1);
+$alreadyFixed = ($count === 0 && $brokenNavCount === 0 && $alreadyFixedCount === 2);
+if (!$needsFix && !$alreadyFixed) {
+    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITIONS_SECTION_" . $count . "_NAV_" . $brokenNavCount . "_FIXED_" . $alreadyFixedCount . "\n");
     exit(2);
 }
-foreach (explode("\n", $source) as $lineNumber => $sourceLine) {
-    if (str_contains($sourceLine, '??')) {
-        fwrite(STDERR, "STAFF_PORTAL_SOURCE_NULL_COALESCE_LINE_" . ($lineNumber + 1) . ": " . trim($sourceLine) . "\n");
+
+$backup = null;
+if ($needsFix) {
+    $backupDir = $root . '/storage/app/am-backups/AM265_PDI_STAFF_PORTAL_JOB_LINK';
+    if (!is_dir($backupDir) && !mkdir($backupDir, 0700, true) && !is_dir($backupDir)) {
+        fwrite(STDERR, "AM265_STOP_BACKUP_DIRECTORY_FAILED\n");
+        exit(2);
     }
-}
+    $backup = $backupDir . '/staff-portal-blade-before-500-fix-' . date('Ymd-His') . '.bak';
+    if (!copy($view, $backup)) {
+        fwrite(STDERR, "AM265_STOP_BACKUP_FAILED\n");
+        exit(2);
+    }
 
-$backupDir = $root . '/storage/app/am-backups/AM265_PDI_STAFF_PORTAL_JOB_LINK';
-if (!is_dir($backupDir) && !mkdir($backupDir, 0700, true) && !is_dir($backupDir)) {
-    fwrite(STDERR, "AM265_STOP_BACKUP_DIRECTORY_FAILED\n");
-    exit(2);
-}
-$backup = $backupDir . '/staff-portal-blade-before-500-fix-' . date('Ymd-His') . '.bak';
-if (!copy($view, $backup)) {
-    fwrite(STDERR, "AM265_STOP_BACKUP_FAILED\n");
-    exit(2);
-}
-
-$updated = str_replace($old, $new, $source, $replaced);
-$updated = str_replace($brokenNav, $new, $updated, $brokenNavReplaced);
-if ($replaced !== $count || $brokenNavReplaced !== $brokenNavCount || file_put_contents($view, $updated, LOCK_EX) === false) {
-    copy($backup, $view);
-    fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
-    exit(2);
+    $updated = str_replace($old, $new, $source, $replaced);
+    $updated = str_replace($brokenNav, $new, $updated, $brokenNavReplaced);
+    if ($replaced !== $count || $brokenNavReplaced !== $brokenNavCount || file_put_contents($view, $updated, LOCK_EX) === false) {
+        copy($backup, $view);
+        fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
+        exit(2);
+    }
 }
 
 try {
@@ -85,9 +86,10 @@ try {
     }
 
     echo "AM265_STAFF_PORTAL_BLADE_500_FIXED\n";
-    echo "Replaced conditions: " . $replaced . "\n";
+    echo "Source repair: " . ($needsFix ? 'APPLIED' : 'ALREADY_CORRECT') . "\n";
+    echo "Replaced conditions: " . ($needsFix ? $replaced : 0) . "\n";
     echo "Compiled view PHP lint: PASS\n";
-    echo "Backup: " . $backup . "\n";
+    if ($backup) echo "Backup: " . $backup . "\n";
 } catch (Throwable $e) {
     if (is_file($backup)) {
         copy($backup, $view);
