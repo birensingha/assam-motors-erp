@@ -33,7 +33,7 @@ $targetController=base_path('app/Http/Controllers/Web/AdminVendorBillAllocationC
 $targetView=resource_path('views/vendor-bill-allocation/purchase.blade.php');
 if(!is_file($targetController)||!is_file($targetView))throw new RuntimeException('AM298_STOP_AM297_NOT_DEPLOYED');
 $sourceController=file_get_contents(__DIR__.'/src/AdminVendorBillAllocationController.php');
-$sourceView=file_get_contents(__DIR__.'/src/views/purchase.blade.php');
+$sourceView=file_get_contents(__DIR__.'/src/purchase.blade.php');
 if(!is_string($sourceController)||!is_string($sourceView))throw new RuntimeException('AM298_STOP_SOURCE_MISSING');
 if(hash('sha256',file_get_contents($targetController))===hash('sha256',$sourceController) &&
    hash('sha256',file_get_contents($targetView))===hash('sha256',$sourceView)){
