@@ -218,4 +218,9 @@ if(is_file($ps)){
         printRange('app/Services/PurchaseService.php',max(1,$i+1),min(count($lines),$i+100));
     }
 }
+printRange('app/Services/MultiPurchasePaymentService.php',1,230);
+printRange('app/Services/VendorDebitSettlementService.php',1,160);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',132,194);
+printRange('resources/views/purchases/osl-create.blade.php',85,260);
+printRange('app/Services/PurchaseService.php',810,930);
 echo "AM294_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_ROWS_CHANGED\n";
