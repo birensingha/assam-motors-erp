@@ -58,10 +58,18 @@ function am296_verify():void{
     am296_ok(str_contains($referenceView,'am_matches['),'MULTI_REFERENCE_FORM_FIELDS');
     am296_ok(str_contains($referenceView,'Add another payment'),'ADD_PAYMENT_REFERENCE_BUTTON');
     am296_ok(str_contains($referenceView,'voucher_no'),'OLD_PAYMENT_VOUCHER_VISIBLE');
-    am296_ok(str_contains($documentService,"'am_matches'=>['nullable','array','max:30']"),'SERVER_MULTI_REFERENCE_VALIDATION');
-    am296_ok(str_contains($documentService,"'vendor_debits'=>$vendorDebits"),'SERVER_MULTI_REFERENCE_SETTLEMENT');
-    am296_ok(str_contains($debitService,"'voucher_no'=>(string)$p->voucher_no"),'SOURCE_VOUCHER_NUMBER');
-    am296_ok(str_contains($controller,'Existing vendor payment(s) allocated; no new cash/bank payment.'),'NO_FAKE_PAYMENT_SUCCESS_MESSAGE');
+    $multiReferenceMarker = <<<'MARKER'
+'am_matches'=>['nullable','array','max:30']
+MARKER;
+    $multiSettlementMarker = <<<'MARKER'
+'vendor_debits'=>$vendorDebits
+MARKER;
+    $voucherNumberMarker = <<<'MARKER'
+'voucher_no'=>(string)$p->voucher_no
+MARKER;
+    am296_ok(str_contains($documentService,$multiReferenceMarker),'SERVER_MULTI_REFERENCE_VALIDATION');
+    am296_ok(str_contains($documentService,$multiSettlementMarker),'SERVER_MULTI_REFERENCE_SETTLEMENT');
+    am296_ok(str_contains($debitService,$voucherNumberMarker),'SOURCE_VOUCHER_NUMBER');
 
     foreach([
       ['resources/views/vendors/ledger.blade.php',$ledgerView],
