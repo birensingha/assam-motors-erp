@@ -41,7 +41,7 @@
     @elseif(!count($amVendorDebitSources))
         <p>No unused Advance / On Account / New Reference balance is currently available for this vendor.</p>
     @else
-        <form method="POST" action="{{ route('erp.vendor-bill-allocation.purchase.save',$bill['id']) }}">
+        <form id="am298-purchase-allocation" data-max="{{ $bill['outstanding'] }}" method="POST" action="{{ route('erp.vendor-bill-allocation.purchase.save',$bill['id']) }}">
             @csrf
             <input type="hidden" name="vendor_id" value="{{ $bill['vendor_id'] }}">
             @include('finance.vendor-document-reference')
@@ -49,6 +49,9 @@
             <p style="color:#64748b;font-size:.9rem">Select more than one earlier payment and use full or partial balances. The total cannot exceed this bill's outstanding amount. Original payment date and amount remain unchanged.</p>
             <button type="submit" class="btn primary">Allocate Selected Payment(s)</button>
         </form>
+        <script>
+        (function(){const f=document.getElementById('am298-purchase-allocation');if(!f)return;f.addEventListener('submit',e=>{const t=f.querySelector('#am-match-total')?.textContent||'0';const n=Number(t.replace(/[^0-9.]/g,''))||0;const max=Number(f.dataset.max||0);if(n>max+0.009){e.preventDefault();alert('Selected payment total cannot exceed this Purchase Bill outstanding of ₹'+max.toFixed(2)+'.');}});})();
+        </script>
     @endif
     @error('am_match_source')<p style="color:#b91c1c">{{ $message }}</p>@enderror
     @error('am_matches')<p style="color:#b91c1c">{{ $message }}</p>@enderror
