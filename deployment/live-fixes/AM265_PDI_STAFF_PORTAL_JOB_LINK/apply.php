@@ -248,9 +248,9 @@ $sectionAnchor = '{{-- P29_ACTIVE_STAFF_INSPECTION';
 $staffViewNew = am265_put_once($staffViewNew, $sectionAnchor, $pdiSection . $sectionAnchor, 'STAFF_PDI_SECTION');
 
 $routeAddition = $routeAnchor . "\n" .
-    "    Route::get('/pdi/{id}', [\\\\App\\\\Http\\\\Controllers\\\\Web\\\\StaffPdiWorkController::class,'show'])->whereNumber('id')->name('staff.pdi.show');\n" .
-    "    Route::post('/pdi/{id}/save', [\\\\App\\\\Http\\\\Controllers\\\\Web\\\\StaffPdiWorkController::class,'save'])->whereNumber('id')->name('staff.pdi.save');\n" .
-    "    Route::post('/pdi/{id}/submit', [\\\\App\\\\Http\\\\Controllers\\\\Web\\\\StaffPdiWorkController::class,'submit'])->whereNumber('id')->name('staff.pdi.submit');";
+    "    Route::get('/pdi/{id}', [\\App\\Http\\Controllers\\Web\\StaffPdiWorkController::class,'show'])->whereNumber('id')->name('staff.pdi.show');\n" .
+    "    Route::post('/pdi/{id}/save', [\\App\\Http\\Controllers\\Web\\StaffPdiWorkController::class,'save'])->whereNumber('id')->name('staff.pdi.save');\n" .
+    "    Route::post('/pdi/{id}/submit', [\\App\\Http\\Controllers\\Web\\StaffPdiWorkController::class,'submit'])->whereNumber('id')->name('staff.pdi.submit');";
 $webRoutesNew = am265_put_once($webRoutes, $routeAnchor, $routeAddition, 'STAFF_PDI_ROUTES');
 
 $helper = <<<'PHP'
