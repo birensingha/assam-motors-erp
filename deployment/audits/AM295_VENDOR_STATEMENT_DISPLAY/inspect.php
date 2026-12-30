@@ -58,4 +58,19 @@ if(is_file($servicePath)){$serviceLines=file($servicePath,FILE_IGNORE_NEW_LINES)
 $ledgerData=app(\App\Services\VendorService::class)->ledger(12,'2026-12-30','2026-12-30');
 foreach($ledgerData['entries']??[] as $entry)if(in_array((string)($entry['entry_no']??''),['PAY-20261230-000169','PAY-20261230-000171'],true))out('AM295_LEDGER_OUTPUT_ENTRY_'.$entry['entry_no'],$entry);
 
+
+dumpFile('resources/views/finance/vendor-document-reference.blade.php',260);
+dumpFile('app/Services/VendorDebitSettlementService.php',300);
+dumpFile('app/Services/VendorDocumentDebitService.php',300);
+dumpFile('app/Services/MultiPurchasePaymentService.php',300);
+dumpFile('app/Http/Controllers/Web/AdminPurchasePageController.php',500);
+dumpFile('app/Services/PurchaseService.php',1100);
+dumpFile('resources/views/purchases/create.blade.php',600);
+dumpFile('resources/views/purchases/osl-create.blade.php',450);
+if(Schema::hasTable('workshop_payment_vouchers') && Schema::hasColumn('workshop_payment_vouchers','vendor_id')){
+ $old=DB::table('workshop_payment_vouchers')->where('vendor_id',12)->orderBy('payment_date')->orderBy('id')->limit(80)->get(cols('workshop_payment_vouchers',['id','voucher_no','payment_date','vendor_id','payee_type','amount','source_type','source_reference','record_status','reversed_at','notes']))->map(fn($x)=>(array)$x)->all();
+ out('AM295_VENDOR12_ALL_PAYMENT_REFERENCES',$old);
+}
+if(Schema::hasTable('workshop_vendor_debit_uses'))out('AM295_VENDOR12_DEBIT_USE_HISTORY',DB::table('workshop_vendor_debit_uses')->where('vendor_id',12)->orderBy('id')->get()->map(fn($x)=>(array)$x)->all());
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
