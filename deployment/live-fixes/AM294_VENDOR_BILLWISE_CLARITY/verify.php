@@ -23,7 +23,7 @@ file_put_contents($tmp,$compiled);
 exec(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($tmp).' 2>&1',$lint,$status);
 @unlink($tmp);
 ok($status===0,'BLADE_COMPILE_LINT');
-ok(Schema::hasTable('workshop_vendor_debit_uses'),'DEBIT_USE_TABLE');
+ok(\\Illuminate\\Support\\Facades\\Schema::hasTable('workshop_vendor_debit_uses'),'DEBIT_USE_TABLE');
 $svc=app(\App\Services\VendorDebitSettlementService::class);
 $sources=$svc->sources(33);
 ok(count($sources)>=1,'SHYAM_VENDOR_HAS_AVAILABLE_DEBITS');
@@ -33,19 +33,19 @@ ok(is_array($target),'SHYAM_863_REFERENCE_PRESENT');
 ok(abs((float)$target['available']-863.00)<0.005,'SHYAM_863_AVAILABLE');
 ok(($target['payment_type']??'')==='NEW_REFERENCE','SHYAM_REFERENCE_TYPE');
 ok(($target['original_reference']??'')==='NR-20261230-398DA1E26E30','SHYAM_ORIGINAL_REFERENCE');
-$batch=DB::table('workshop_purchase_batches')->where('batch_no','PB-261230173955-796')->first();
+$batch=\\Illuminate\\Support\\Facades\\DB::table('workshop_purchase_batches')->where('batch_no','PB-261230173955-796')->first();
 $voucher=DB::table('workshop_payment_vouchers')->where('voucher_no','PAY-20261230-000170')->first();
 ok($batch && (int)$batch->vendor_id===33 && abs((float)$batch->grand_total-863.00)<0.005,'PURCHASE_VENDOR_AND_TOTAL_UNCHANGED');
 ok($voucher && (int)$voucher->vendor_id===33 && $voucher->payee_type==='VENDOR' && abs((float)$voucher->amount-863.00)<0.005,'PAYMENT_VENDOR_AND_AMOUNT_UNCHANGED');
-DB::beginTransaction();
-try{$svc->lockAndValidate(33,[170=>86300]);DB::rollBack();ok(true,'SAME_VENDOR_863_VALIDATION');}
-catch(Throwable $e){if(DB::transactionLevel()>0)DB::rollBack();throw $e;}
+\\Illuminate\\Support\\Facades\\DB::beginTransaction();
+try{$svc->lockAndValidate(33,[170=>86300]);\\Illuminate\\Support\\Facades\\DB::rollBack();ok(true,'SAME_VENDOR_863_VALIDATION');}
+catch(Throwable $e){if(\\Illuminate\\Support\\Facades\\DB::transactionLevel()>0)DB::rollBack();throw $e;}
 DB::beginTransaction();
 try{
     $svc->lockAndValidate(999999,[170=>1]);
     DB::rollBack();
     throw new RuntimeException('AM294_VERIFY_FAIL_CROSS_VENDOR_ACCEPTED');
-}catch(ValidationException $e){
+}catch(\\Illuminate\\Validation\\ValidationException $e){
     if(DB::transactionLevel()>0)DB::rollBack();
     ok(true,'CROSS_VENDOR_REJECTED');
 }
