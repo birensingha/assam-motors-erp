@@ -247,11 +247,13 @@ final class AdminVendorBillAllocationController extends Controller
             if(isset($map[$ref]))continue;
             $bill=$this->billFromRef((string)$ref);
             if(!$bill || (int)$bill['vendor_id']!==$vendorId)continue;
+            $maxDue=round(max(0,(float)$bill['total']-(float)$bill['returns']-(float)$bill['direct_paid']-(float)$bill['allocated']+(float)$amount),2);
+            $reallocatable=min((float)$amount,$maxDue);
             $map[$ref]=[
                 'ref'=>(string)$ref,'type'=>$bill['type']==='OSL'?'OSL_JOB':'PURCHASE_INVOICE',
                 'key'=>$bill['type']==='OSL'?$ref:'PURCHASE_INVOICE::'.$ref,
                 'label'=>$bill['bill_no'].' · '.($bill['type']==='OSL'?'OSL':'Parts'),
-                'vendor_id'=>$vendorId,'outstanding'=>round((float)$amount,2),
+                'vendor_id'=>$vendorId,'outstanding'=>round($reallocatable,2),
                 'current_amount'=>round((float)$amount,2),'date'=>$bill['purchase_date'],
                 'job_no'=>$bill['job_no'],'vehicle_reg_no'=>$bill['vehicle_reg_no'],
             ];
@@ -265,14 +267,18 @@ final class AdminVendorBillAllocationController extends Controller
     {
         $type=strtoupper((string)$voucher->source_type);
         $reference=(string)($voucher->source_reference??'');
-        if(in_array($type,['ON_ACCOUNT','ADVANCE','NEW_REFERENCE'],true) ||
-           ($type==='PURCHASE_INVOICE' && str_starts_with($reference,'OA-')))return 'DEBIT_SOURCE';
         $debitUsed=Schema::hasTable('workshop_vendor_debit_uses')
             ? (float)DB::table('workshop_vendor_debit_uses')->where('settlement_payment_voucher_id',$voucher->id)->sum('amount')
             : 0.0;
-        if((float)$voucher->amount>0 && in_array($type,['PURCHASE_INVOICE','OSL_JOB'],true))
-            return $debitUsed>0.009?'LOCKED_MIXED':'CASH_PAYMENT';
         if((float)$voucher->amount<=0 && $debitUsed>0.009)return 'INTERNAL_ADJUSTMENT';
+        if((float)$voucher->amount>0 && $debitUsed>0.009)return 'LOCKED_MIXED';
+        if(in_array($type,['ON_ACCOUNT','ADVANCE','NEW_REFERENCE'],true))return 'DEBIT_SOURCE';
+        if($type==='PURCHASE_INVOICE' && str_starts_with($reference,'OA-')){
+            // A partly allocated cash payment can be reallocated as one voucher
+            // until any part of its On Account balance has been used by a later settlement.
+            return count($this->sourceUses((int)$voucher->id))>0 ? 'DEBIT_SOURCE' : 'CASH_PAYMENT';
+        }
+        if((float)$voucher->amount>0 && in_array($type,['PURCHASE_INVOICE','OSL_JOB'],true))return 'CASH_PAYMENT';
         return 'UNSUPPORTED';
     }
 
@@ -367,8 +373,6 @@ final class AdminVendorBillAllocationController extends Controller
             abort_unless(strtoupper((string)$voucher->payee_type)==='VENDOR' && (int)$voucher->vendor_id>0,409,'Vendor Payment Voucher required.');
             if(!in_array(strtoupper((string)$voucher->source_type),['PURCHASE_INVOICE','OSL_JOB'],true) || (float)$voucher->amount<=0)
                 $this->reject('bill_allocations','Only an actual Purchase / OSL vendor payment can be reallocated here.');
-            if(str_starts_with((string)($voucher->source_reference??''),'OA-'))
-                $this->reject('bill_allocations','This payment has an On Account balance. Allocate that balance from its Vendor Payment reference screen.');
             if(Schema::hasTable('workshop_vendor_debit_uses') &&
                 DB::table('workshop_vendor_debit_uses')->where('settlement_payment_voucher_id',$payment)->exists())
                 $this->reject('bill_allocations','This payment contains earlier Vendor Debit adjustments. Reverse those adjustments first, then reallocate.');
