@@ -73,4 +73,22 @@ if(Schema::hasTable('workshop_payment_vouchers') && Schema::hasColumn('workshop_
 }
 if(Schema::hasTable('workshop_vendor_debit_uses'))out('AM295_VENDOR12_DEBIT_USE_HISTORY',DB::table('workshop_vendor_debit_uses')->where('vendor_id',12)->orderBy('id')->get()->map(fn($x)=>(array)$x)->all());
 
+
+function printRange(string $relative,int $from,int $to):void{
+ $path=base_path($relative);if(!is_file($path)){out('AM295_RANGE_MISSING',$relative);return;}
+ $lines=file($path,FILE_IGNORE_NEW_LINES);out('AM295_RANGE_FILE',$relative.' '.count($lines).' '.$from.'-'.$to);
+ for($i=max(0,$from-1);$i<min(count($lines),$to);$i++){ $line=$lines[$i];if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';out('AM295_RANGE_LINE_'.($i+1),substr($line,0,520));}
+}
+printRange('app/Services/VendorDocumentDebitService.php',45,140);
+printRange('app/Services/VendorDebitSettlementService.php',90,145);
+printRange('app/Services/MultiPurchasePaymentService.php',1,184);
+printRange('app/Services/PurchaseService.php',250,490);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',1,190);
+printRange('resources/views/finance/vendor-document-reference.blade.php',1,100);
+if(Schema::hasTable('workshop_payment_vouchers')){
+ foreach([169,171] as $id){$all=DB::table('workshop_payment_vouchers')->where('id',$id)->first();out('AM295_FULL_VOUCHER_'.$id,$all?(array)$all:null);}
+}
+if(Schema::hasTable('workshop_purchase_batches'))out('AM295_FULL_PURCHASE_BATCH_110',DB::table('workshop_purchase_batches')->where('id',110)->first()?(array)DB::table('workshop_purchase_batches')->where('id',110)->first():null);
+if(Schema::hasTable('workshop_payment_allocations'))out('AM295_ALL_ALLOCATIONS_169',DB::table('workshop_payment_allocations')->where('payment_voucher_id',169)->get()->map(fn($x)=>(array)$x)->all());
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
