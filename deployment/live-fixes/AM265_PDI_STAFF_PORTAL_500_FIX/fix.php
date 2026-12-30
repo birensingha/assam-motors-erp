@@ -26,8 +26,11 @@ if ($source === false) {
     exit(2);
 }
 $count = substr_count($source, $old);
-if ($count < 1 || $count > 2) {
-    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITION_COUNT_" . $count . "\n");
+$oldCustomerFallback = "{{ $pdiTask->customer_name_snapshot ?? ('Customer #'.$pdiTask->customer_id) }}";
+$newCustomerFallback = "{{ isset($pdiTask->customer_name_snapshot) ? $pdiTask->customer_name_snapshot : ('Customer #'.$pdiTask->customer_id) }}";
+$fallbackCount = substr_count($source, $oldCustomerFallback);
+if ($count < 1 || $count > 2 || $fallbackCount !== 1) {
+    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITION_COUNT_" . $count . "_CUSTOMER_FALLBACK_COUNT_" . $fallbackCount . "\n");
     exit(2);
 }
 
@@ -43,7 +46,8 @@ if (!copy($view, $backup)) {
 }
 
 $updated = str_replace($old, $new, $source, $replaced);
-if ($replaced !== $count || file_put_contents($view, $updated, LOCK_EX) === false) {
+$updated = str_replace($oldCustomerFallback, $newCustomerFallback, $updated, $fallbackReplaced);
+if ($replaced !== $count || $fallbackReplaced !== $fallbackCount || file_put_contents($view, $updated, LOCK_EX) === false) {
     copy($backup, $view);
     fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
     exit(2);
@@ -68,6 +72,11 @@ try {
     try {
         token_get_all($compiledSource, TOKEN_PARSE);
     } catch (ParseError $parseError) {
+        $compiledLines = explode("\n", $compiledSource);
+        $lineNumber = $parseError->getLine();
+        for ($line = max(1, $lineNumber - 2); $line <= min(count($compiledLines), $lineNumber + 2); $line++) {
+            fwrite(STDERR, "COMPILED_VIEW_LINE_" . $line . ": " . $compiledLines[$line - 1] . "\n");
+        }
         throw new RuntimeException('Compiled Staff Portal view has invalid PHP syntax: ' . $parseError->getMessage());
     }
 
