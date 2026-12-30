@@ -195,4 +195,27 @@ if(is_file($purchaseView)){
         out('AM294_PURCHASE_VIEW_LINE_'.($i+1),substr($line,0,500));
     }
 }
+function printRange(string $relative,int $from,int $to):void{
+    $path=base_path($relative);if(!is_file($path)){out('AM294_RANGE_MISSING',$relative);return;}
+    $lines=file($path,FILE_IGNORE_NEW_LINES);
+    out('AM294_RANGE_FILE',$relative.' '.count($lines).' lines '.$from.'-'.$to);
+    for($i=max(0,$from-1);$i<min(count($lines),$to);$i++){
+        $line=$lines[$i];
+        if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';
+        out('AM294_RANGE_LINE_'.($i+1),substr($line,0,520));
+    }
+}
+printRange('resources/views/finance/vendor-document-reference.blade.php',1,180);
+printRange('app/Services/VendorDocumentDebitService.php',1,240);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',118,132);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',190,270);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',330,365);
+printRange('resources/views/purchases/osl-create.blade.php',1,220);
+$ps=base_path('app/Services/PurchaseService.php');
+if(is_file($ps)){
+    $lines=file($ps,FILE_IGNORE_NEW_LINES);
+    foreach($lines as $i=>$line)if(preg_match('/function\s+(savePartBatch|saveOslBatch|saveOsl|savePart|saveBatch|savePurchase)/i',$line)){
+        printRange('app/Services/PurchaseService.php',max(1,$i+1),min(count($lines),$i+100));
+    }
+}
 echo "AM294_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_ROWS_CHANGED\n";
