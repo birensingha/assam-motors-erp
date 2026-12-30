@@ -65,7 +65,7 @@ jobs:
           "${SCP[@]}" deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/apply.php deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/verify.php "$REMOTE:~/AM297_TALLY_BILL_ALLOCATION/"
           "${SCP[@]}" -r deployment/live-fixes/AM297_TALLY_BILL_ALLOCATION/src "$REMOTE:~/AM297_TALLY_BILL_ALLOCATION/"
           "${SSH[@]}" "$REMOTE" "php ~/AM297_TALLY_BILL_ALLOCATION/apply.php '$ROOT'" | tee "$RUNNER_TEMP/am297-apply.txt"
-          grep -q AM297_VENDOR_BILL_ALLOCATION_AND_VENDOR_DEDUP_UPDATED "$RUNNER_TEMP/am297-apply.txt"
+          grep -Eq 'AM297_VENDOR_BILL_ALLOCATION_AND_VENDOR_DEDUP_UPDATED|AM297_ALREADY_APPLIED' "$RUNNER_TEMP/am297-apply.txt"
           "${SSH[@]}" "$REMOTE" "php ~/AM297_TALLY_BILL_ALLOCATION/verify.php '$ROOT'" | tee "$RUNNER_TEMP/am297-verify.txt"
           grep -q AM297_READ_ONLY_VERIFICATION_COMPLETE_NO_FINANCIAL_WRITES "$RUNNER_TEMP/am297-verify.txt"
       - name: Confirm staging ERP login remains reachable
