@@ -8,11 +8,11 @@ if (!$root || basename($root) !== 'assam-erp-staging' || !is_file($root . '/arti
 }
 require $root . '/vendor/autoload.php';
 $app = require $root . '/bootstrap/app.php';
-$kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
 $kernel->bootstrap();
 
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 $targetNo = 'JC-20261229-00100';
 $targetIdentity = 'MAT627633TLP88584';
