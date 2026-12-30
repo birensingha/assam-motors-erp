@@ -74,7 +74,22 @@ if (is_file($controllerPath)) {
         }
     }
     $out['controller_snippets'] = array_slice($snippets,0,12);
+    $storeStart = null;
+    foreach ($lines as $i => $line) {
+        if (str_contains($line, 'public function store(Request $request)')) { $storeStart = $i; break; }
+    }
+    if ($storeStart !== null) $out['controller_store_excerpt'] = implode("\\n", array_slice($lines, $storeStart, 125));
+    foreach ($lines as $i => $line) {
+        if (str_contains($line, 'function am265VehicleIdentityMatches')) {
+            $out['controller_identity_excerpt'] = implode("\\n", array_slice($lines, $i, 35));
+            break;
+        }
+    }
 }
+foreach (['am265_pdi_orders','am265_pdi_template_audit'] as $table) {
+    if (Schema::hasTable($table)) $out[$table . '_columns'] = Schema::getColumnListing($table);
+}
+
 $viewPath = $root.'/resources/views/pdi-sale/create.blade.php';
 if (is_file($viewPath)) {
     $lines = explode("\n", file_get_contents($viewPath));
