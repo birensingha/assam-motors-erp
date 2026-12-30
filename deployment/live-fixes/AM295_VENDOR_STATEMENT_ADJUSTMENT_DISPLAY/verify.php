@@ -9,7 +9,7 @@ $service=file_get_contents(base_path('app/Services/VendorService.php'));
 $view=file_get_contents(base_path('resources/views/vendors/ledger.blade.php'));
 ok(str_contains($service,'AM295_VENDOR_STATEMENT_ADJUSTMENT_DISPLAY'),'SERVICE_MARKER');
 ok(str_contains($view,'Adjusted Amount'),'VIEW_HEADER');
-ok(str_contains($view,"$e['adjusted_amount'] ?? 0"),'VIEW_FIELD');
+ok(str_contains($view,chr(36)."e['adjusted_amount'] ?? 0"),'VIEW_FIELD');
 $compiled=$app->make('blade.compiler')->compileString($view);
 $tmp=tempnam(sys_get_temp_dir(),'am295_blade_');file_put_contents($tmp,$compiled);passthru(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($tmp),$status);@unlink($tmp);ok($status===0,'BLADE_COMPILE_LINT');
 $data=app(\App\Services\VendorService::class)->ledger(12,'2026-12-30','2026-12-30');
