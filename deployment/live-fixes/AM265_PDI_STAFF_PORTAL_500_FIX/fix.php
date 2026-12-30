@@ -61,13 +61,14 @@ try {
     $compiler->compile($view);
     $compiled = $compiler->getCompiledPath($view);
 
-    $command = escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($compiled) . ' 2>&1';
-    exec($command, $output, $status);
-
-    if ($status !== 0) {
-        copy($backup, $view);
-        Illuminate\Support\Facades\Artisan::call('view:clear');
-        throw new RuntimeException("Compiled Staff Portal view failed PHP syntax check: " . implode("\n", $output));
+    $compiledSource = file_get_contents($compiled);
+    if ($compiledSource === false) {
+        throw new RuntimeException('Compiled Staff Portal view could not be read.');
+    }
+    try {
+        token_get_all($compiledSource, TOKEN_PARSE);
+    } catch (ParseError $parseError) {
+        throw new RuntimeException('Compiled Staff Portal view has invalid PHP syntax: ' . $parseError->getMessage());
     }
 
     echo "AM265_STAFF_PORTAL_BLADE_500_FIXED\n";
