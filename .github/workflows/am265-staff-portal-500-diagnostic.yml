@@ -1,0 +1,108 @@
+name: AM265 Staff Portal 500 Diagnostic (STAGING READ ONLY)
+
+on:
+  push:
+    branches: [feature/am265-pdi-staff-joblink-20261230]
+    paths:
+      - '.github/workflows/am265-staff-portal-500-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: am265-staff-portal-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  diagnose-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          install -d -m 700 ~/.ssh
+          for n in 1 2 3 4 5; do
+            if timeout 14 ssh-keyscan -T 10 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            test -n "$PASSWORD"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass
+          fi
+
+      - name: Read latest Staff Portal exception from staging logs
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+          fi
+          ${SSH[@]} "$REMOTE" "cd '$ROOT' && php -r '
+            \$files = glob(\"storage/logs/*.log\") ?: [];
+            usort(\$files, fn(\$a,\$b) => filemtime(\$b) <=> filemtime(\$a));
+            if (!\$files) { echo \"NO_LARAVEL_LOG_FILES\\n\"; exit(0); }
+            foreach (array_slice(\$files,0,4) as \$file) {
+              \$lines = @file(\$file, FILE_IGNORE_NEW_LINES);
+              if (!\$lines) continue;
+              \$found = [];
+              for (\$i=count(\$lines)-1; \$i>=0; \$i--) {
+                if (preg_match(\"/\\\\.(ERROR|CRITICAL|ALERT|EMERGENCY):/\", \$lines[\$i])) {
+                  \$found[] = \$i;
+                  if (count(\$found)>=3) break;
+                }
+              }
+              if (!\$found) continue;
+              echo \"LOG_FILE=\".basename(\$file).\"\\n\";
+              foreach (\$found as \$idx) {
+                \$line = \$lines[\$idx];
+                \$line = preg_replace(\"/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}/i\", \"[email]\", \$line);
+                \$line = preg_replace(\"/\\\\b[6-9][0-9]{9}\\\\b/\", \"[mobile]\", \$line);
+                \$line = preg_replace(\"/\\\\s+\\\\{\\\\\\\"exception\\\\\\\".*/\", \" [exception context hidden]\", \$line);
+                echo \$line.\"\\n\";
+                for (\$j=\$idx+1; \$j<min(count(\$lines),\$idx+24); \$j++) {
+                  if (preg_match(\"/^#\\\\d+ /\", \$lines[\$j]) || preg_match(\"/^\\\\[stacktrace\\\\]/\", \$lines[\$j])) {
+                    echo \$lines[\$j].\"\\n\";
+                  }
+                }
+                echo \"---\\n\";
+              }
+              break;
+            }
+            echo \"DIAGNOSTIC_LOG_READ_COMPLETE\\n\";
+          '"
+
+      - name: Check deployed Staff PDI routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            ${SSH[@]} "$REMOTE" "cd '$ROOT' && php artisan route:list --path=staff/pdi"
+          else
+            export SSHPASS="$PASSWORD"
+            sshpass -e ssh -p "$PORT" "$REMOTE" "cd '$ROOT' && php artisan route:list --path=staff/pdi"
+          fi
+      - name: Cleanup key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
