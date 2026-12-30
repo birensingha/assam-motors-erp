@@ -50,4 +50,12 @@ scan('app/Http/Controllers/Web',['function ledger','function showLedger','vendor
 if(Schema::hasTable('workshop_payment_vouchers'))out('AM295_SETTLEMENT_VOUCHER_171',row('workshop_payment_vouchers',['id'=>171],['id','voucher_no','payment_date','source_type','source_id','source_reference','job_card_id','payee_type','vendor_id','payee_name','amount','payment_mode','account_name','reference_no','notes','record_status','created_at']));
 if(Schema::hasTable('workshop_vendor_debit_uses'))out('AM295_DEBIT_USE_ROW_7',row('workshop_vendor_debit_uses',['id'=>7],['id','source_payment_voucher_id','settlement_payment_voucher_id','vendor_id','amount','request_key','created_at']));
 
+
+$viewPath=base_path('resources/views/vendors/ledger.blade.php');
+if(is_file($viewPath)){$viewLines=file($viewPath,FILE_IGNORE_NEW_LINES);out('AM295_VIEW_TABLE_HEADER_AND_ROW',$viewLines[6]??'');}
+$servicePath=base_path('app/Services/VendorService.php');
+if(is_file($servicePath)){$serviceLines=file($servicePath,FILE_IGNORE_NEW_LINES);for($i=126;$i<min(count($serviceLines),226);$i++)out('AM295_VENDOR_SERVICE_LINE_'.($i+1),$serviceLines[$i]);}
+$ledgerData=app(\App\Services\VendorService::class)->ledger(12,'2026-12-30','2026-12-30');
+foreach($ledgerData['entries']??[] as $entry)if(in_array((string)($entry['entry_no']??''),['PAY-20261230-000169','PAY-20261230-000171'],true))out('AM295_LEDGER_OUTPUT_ENTRY_'.$entry['entry_no'],$entry);
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
