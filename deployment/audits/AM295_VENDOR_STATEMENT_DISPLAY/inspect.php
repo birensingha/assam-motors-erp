@@ -41,6 +41,10 @@ function dumpFile(string $relative,int $max=700):void{
  foreach(array_slice($lines,0,$max) as $i=>$line){if(preg_match('/password|secret|api[_-]?key|private[_-]?key|APP_KEY|DB_PASSWORD|env\(/i',$line))$line='[REDACTED]';out('AM295_DUMP_LINE_'.($i+1),substr($line,0,520));}
 }
 dumpFile('resources/views/vendors/ledger.blade.php',500);
+
+dumpFile('app/Http/Controllers/Web/AdminVendorPageController.php',260);
+dumpFile('app/Services/VendorService.php',500);
+
 scan('routes',['erp.vendors.ledger','vendors.ledger','AdminVendorPageController','AdminVendorLedgerController'],70);
 scan('app/Http/Controllers/Web',['function ledger','function showLedger','vendors.ledger','VendorLedger','workshop_vendor_debit_uses','debit_uses'],90);
 if(Schema::hasTable('workshop_payment_vouchers'))out('AM295_SETTLEMENT_VOUCHER_171',row('workshop_payment_vouchers',['id'=>171],['id','voucher_no','payment_date','source_type','source_id','source_reference','job_card_id','payee_type','vendor_id','payee_name','amount','payment_mode','account_name','reference_no','notes','record_status','created_at']));
