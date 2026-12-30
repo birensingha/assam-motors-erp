@@ -99,4 +99,10 @@ printRange('app/Services/MultiPurchasePaymentService.php',1,184);
 printRange('app/Services/VendorService.php',100,235);
 printRange('resources/views/purchases/create.blade.php',85,190);
 
+
+scan('resources/views',['vendor-document-reference','amVendorDebitSources','VendorDocumentDebitService'],90);
+scan('app/Http/Controllers/Web',['VendorDocumentDebitService','am_match_source','am_match_amount','->purchase('],90);
+printRange('app/Http/Controllers/Web/AdminPurchasePageController.php',320,365);
+printRange('app/Http/Controllers/Web/AdminExpensePaymentPageController.php',1,200);
+
 out('AM295_READ_ONLY_AUDIT_COMPLETE_NO_FINANCIAL_WRITES','YES');
