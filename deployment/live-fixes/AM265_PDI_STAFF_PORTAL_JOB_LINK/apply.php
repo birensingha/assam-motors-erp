@@ -158,7 +158,7 @@ if (!str_contains($pdiController, '$jobCards = $this->jobCardRows();')) {
 if (!preg_match('/return\s+view\s*\(\s*[\'"]staff\.portal[\'"]\s*,\s*\[/s', $staffController)) {
     am265_fail('STAFF_PORTAL_VIEW_DATA_ANCHOR_MISSING');
 }
-if (!str_contains($staffController, "'assignedInspections'=>$assignedInspections,")) {
+if (preg_match_all('~[\\'"]assignedInspections[\\'"]\\s*=>\\s*\\$assignedInspections\\s*,~', $staffController) !== 1) {
     am265_fail('STAFF_PORTAL_ASSIGNED_INSPECTIONS_DATA_ANCHOR_MISSING');
 }
 if (!str_contains($staffView, '<nav class="am225-nav"') ||
@@ -202,12 +202,15 @@ $staffControllerNew = preg_replace(
     $staffQueryCount
 );
 if ($staffControllerNew === null || $staffQueryCount !== 1) am265_fail('STAFF_QUERY_INSERT_FAILED');
-$staffControllerNew = am265_put_once(
+$assignedDataPattern = '~([\\'"]assignedInspections[\\'"]\\s*=>\\s*\\$assignedInspections\\s*,)~';
+$staffControllerNew = preg_replace_callback(
+    $assignedDataPattern,
+    static fn (array $match): string => $match[1] . "\\n            'assignedPdiOrders'=>\\$assignedPdiOrders,",
     $staffControllerNew,
-    "'assignedInspections'=>$assignedInspections,",
-    "'assignedInspections'=>$assignedInspections,\n            'assignedPdiOrders'=>$assignedPdiOrders,",
-    'STAFF_VIEW_DATA'
+    1,
+    $assignedDataCount
 );
+if ($staffControllerNew === null || $assignedDataCount !== 1) am265_fail('STAFF_VIEW_DATA_INSERT_FAILED');
 
 $staffNavStart = strpos($staffView, '<nav class="am225-nav"');
 $staffNavClose = $staffNavStart === false ? false : strpos($staffView, '</nav>', $staffNavStart);
