@@ -1,12 +1,17 @@
 <?php
 declare(strict_types=1);
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use App\Services\VendorDebitSettlementService;
 /** AM294 read-only verification. No financial writes. */
 $root=realpath($argv[1]??'');
 if(!$root || basename($root)!=='assam-erp-staging' || !is_file($root.'/artisan')){fwrite(STDERR,"AM294_VERIFY_STOP_NOT_STAGING\n");exit(2);}
 chdir($root);
 require $root.'/vendor/autoload.php';
 $app=require $root.'/bootstrap/app.php';
-$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 function ok(bool $v,string $m):void{if(!$v)throw new RuntimeException('AM294_VERIFY_FAIL_'.$m);echo "AM294_VERIFY_PASS_{$m}\n";}
 $view=file_get_contents(base_path('resources/views/finance/vendor-document-reference.blade.php'));
 ok(is_string($view)&&substr_count($view,'AM294_VENDOR_BILLWISE_LABELS')===1,'UI_MARKER');
@@ -21,8 +26,8 @@ file_put_contents($tmp,$compiled);
 exec(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($tmp).' 2>&1',$lint,$status);
 @unlink($tmp);
 ok($status===0,'BLADE_COMPILE_LINT');
-ok(\Illuminate\Support\Facades\Schema::hasTable('workshop_vendor_debit_uses'),'DEBIT_USE_TABLE');
-$svc=app(\App\Services\VendorDebitSettlementService::class);
+ok(Schema::hasTable('workshop_vendor_debit_uses'),'DEBIT_USE_TABLE');
+$svc=app(VendorDebitSettlementService::class);
 $sources=$svc->sources(33);
 ok(count($sources)>=1,'SHYAM_VENDOR_HAS_AVAILABLE_DEBITS');
 foreach($sources as $s)ok((int)$s['vendor_id']===33,'ALL_SOURCES_SAME_VENDOR');
@@ -31,20 +36,20 @@ ok(is_array($target),'SHYAM_863_REFERENCE_PRESENT');
 ok(abs((float)$target['available']-863.00)<0.005,'SHYAM_863_AVAILABLE');
 ok(($target['payment_type']??'')==='NEW_REFERENCE','SHYAM_REFERENCE_TYPE');
 ok(($target['original_reference']??'')==='NR-20261230-398DA1E26E30','SHYAM_ORIGINAL_REFERENCE');
-$batch=\Illuminate\Support\Facades\DB::table('workshop_purchase_batches')->where('batch_no','PB-261230173955-796')->first();
-$voucher=\Illuminate\Support\Facades\DB::table('workshop_payment_vouchers')->where('voucher_no','PAY-20261230-000170')->first();
+$batch=DB::table('workshop_purchase_batches')->where('batch_no','PB-261230173955-796')->first();
+$voucher=DB::table('workshop_payment_vouchers')->where('voucher_no','PAY-20261230-000170')->first();
 ok($batch && (int)$batch->vendor_id===33 && abs((float)$batch->grand_total-863.00)<0.005,'PURCHASE_VENDOR_AND_TOTAL_UNCHANGED');
 ok($voucher && (int)$voucher->vendor_id===33 && $voucher->payee_type==='VENDOR' && abs((float)$voucher->amount-863.00)<0.005,'PAYMENT_VENDOR_AND_AMOUNT_UNCHANGED');
-\Illuminate\Support\Facades\DB::beginTransaction();
-try{$svc->lockAndValidate(33,[170=>86300]);\Illuminate\Support\Facades\DB::rollBack();ok(true,'SAME_VENDOR_863_VALIDATION');}
-catch(Throwable $e){if(\Illuminate\Support\Facades\DB::transactionLevel()>0)\Illuminate\Support\Facades\DB::rollBack();throw $e;}
-\Illuminate\Support\Facades\DB::beginTransaction();
+DB::beginTransaction();
+try{$svc->lockAndValidate(33,[170=>86300]);DB::rollBack();ok(true,'SAME_VENDOR_863_VALIDATION');}
+catch(Throwable $e){if(DB::transactionLevel()>0)DB::rollBack();throw $e;}
+DB::beginTransaction();
 try{
     $svc->lockAndValidate(999999,[170=>1]);
-    \Illuminate\Support\Facades\DB::rollBack();
+    DB::rollBack();
     throw new RuntimeException('AM294_VERIFY_FAIL_CROSS_VENDOR_ACCEPTED');
-}catch(\Illuminate\Validation\ValidationException $e){
-    if(\Illuminate\Support\Facades\DB::transactionLevel()>0)\Illuminate\Support\Facades\DB::rollBack();
+}catch(ValidationException $e){
+    if(DB::transactionLevel()>0)DB::rollBack();
     ok(true,'CROSS_VENDOR_REJECTED');
 }
 echo "AM294_READ_ONLY_STAGING_VERIFICATION_COMPLETE_NO_FINANCIAL_WRITES\n";
