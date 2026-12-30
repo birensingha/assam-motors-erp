@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: assam-motors-staging-control
+  group: assam-motors-staging-am265-pdi-staff-joblink
   cancel-in-progress: false
 
 jobs:
