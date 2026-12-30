@@ -26,12 +26,14 @@ if ($source === false) {
     exit(2);
 }
 $count = substr_count($source, $old);
-$oldCustomerFallback = "{{ $pdiTask->customer_name_snapshot ?? ('Customer #'.$pdiTask->customer_id) }}";
-$newCustomerFallback = "{{ isset($pdiTask->customer_name_snapshot) ? $pdiTask->customer_name_snapshot : ('Customer #'.$pdiTask->customer_id) }}";
-$fallbackCount = substr_count($source, $oldCustomerFallback);
-if ($count < 1 || $count > 2 || $fallbackCount !== 1) {
-    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITION_COUNT_" . $count . "_CUSTOMER_FALLBACK_COUNT_" . $fallbackCount . "\n");
+if ($count < 1 || $count > 2) {
+    fwrite(STDERR, "AM265_STOP_UNEXPECTED_BLADE_CONDITION_COUNT_" . $count . "\n");
     exit(2);
+}
+foreach (explode("\n", $source) as $lineNumber => $sourceLine) {
+    if (str_contains($sourceLine, '??')) {
+        fwrite(STDERR, "STAFF_PORTAL_SOURCE_NULL_COALESCE_LINE_" . ($lineNumber + 1) . ": " . trim($sourceLine) . "\n");
+    }
 }
 
 $backupDir = $root . '/storage/app/am-backups/AM265_PDI_STAFF_PORTAL_JOB_LINK';
@@ -46,8 +48,7 @@ if (!copy($view, $backup)) {
 }
 
 $updated = str_replace($old, $new, $source, $replaced);
-$updated = str_replace($oldCustomerFallback, $newCustomerFallback, $updated, $fallbackReplaced);
-if ($replaced !== $count || $fallbackReplaced !== $fallbackCount || file_put_contents($view, $updated, LOCK_EX) === false) {
+if ($replaced !== $count || file_put_contents($view, $updated, LOCK_EX) === false) {
     copy($backup, $view);
     fwrite(STDERR, "AM265_STOP_SOURCE_PATCH_FAILED\n");
     exit(2);
