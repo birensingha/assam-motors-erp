@@ -146,7 +146,10 @@ $billsMethod=<<<'PHP'
     }
 
 PHP;
-am297_replace($files['app/Services/VendorDocumentDebitService.php'],"    public function expense(int $expenseId,array $match,string $actor): WorkshopPaymentVoucher",$billsMethod."    public function expense(int $expenseId,array $match,string $actor): WorkshopPaymentVoucher",'VENDOR_DEBIT_MULTI_BILL_METHOD');
+$expenseAnchor = <<<'PHP'
+    public function expense(int $expenseId,array $match,string $actor): WorkshopPaymentVoucher
+PHP;
+am297_replace($files['app/Services/VendorDocumentDebitService.php'],$expenseAnchor,$billsMethod.$expenseAnchor,'VENDOR_DEBIT_MULTI_BILL_METHOD');
 
 $purchaseRouteAnchor="    Route::get('/purchases/{purchase}/edit', [AdminPurchasePageController::class,'edit'])->whereNumber('purchase')->name('erp.purchases.edit');";
 $purchaseRoutes=<<<'PHP'
