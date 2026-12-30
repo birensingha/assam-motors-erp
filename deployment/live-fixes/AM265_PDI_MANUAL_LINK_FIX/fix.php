@@ -83,23 +83,40 @@ if (substr_count($controllerNew, $closureAnchor) !== 1) {
 }
 $controllerNew = str_replace($closureAnchor, $closureReplacement, $controllerNew, $closureCount);
 
-$auditAnchor = "'actor_id' => $actor, 'context_json' => json_encode(['fuel' => $fuel]), 'created_at' => now(),";
-$auditReplacement = <<<'PHP'
-'actor_id' => $actor,
-                'context_json' => json_encode([
-                    'fuel' => $fuel,
-                    'job_card_id' => (int) $data['job_card_id'],
-                    'vehicle_id' => (int) $vehicle->id,
-                    'vehicle_link_method' => $vehicleIdentityMatches ? 'AUTO_IDENTITY_MATCH' : 'ADMIN_CONFIRMED_SAME_CUSTOMER',
-                    'vehicle_link_reason' => $vehicleIdentityMatches ? null : $manualVehicleLinkReason,
-                ], JSON_UNESCAPED_UNICODE),
-                'created_at' => now(),
+$templateAuditBlock = <<<'PHP'
+            DB::table('am265_pdi_template_audit')->insert([
+                'pdi_order_id' => $id, 'event' => $automatic === $code ? 'AUTO_SELECTED' : 'OVERRIDE_SELECTED',
+                'from_template_code' => $automatic, 'to_template_code' => $code,
+                'reason' => ($data['template_override'] ?? null) ? ($data['override_reason'] ?? null) : 'Fuel-based automatic selection',
+                'actor_id' => $actor, 'context_json' => json_encode(['fuel' => $fuel]), 'created_at' => now(),
+            ]);
 PHP;
-if (substr_count($controllerNew, $auditAnchor) !== 1) {
-    fwrite(STDERR, "AM265_STOP_AUDIT_CONTEXT_ANCHOR_NOT_UNIQUE\n");
+$templateAuditReplacement = $templateAuditBlock . <<<'PHP'
+
+            if (!$vehicleIdentityMatches) {
+                DB::table('am265_pdi_template_audit')->insert([
+                    'pdi_order_id' => $id,
+                    'event' => 'JOB_CARD_VEHICLE_MANUAL_LINK',
+                    'from_template_code' => $code,
+                    'to_template_code' => $code,
+                    'reason' => $manualVehicleLinkReason,
+                    'actor_id' => $actor,
+                    'context_json' => json_encode([
+                        'job_card_id' => (int) $data['job_card_id'],
+                        'vehicle_id' => (int) $vehicle->id,
+                        'customer_id' => (int) $customerId,
+                        'link_method' => 'ADMIN_CONFIRMED_SAME_CUSTOMER',
+                    ], JSON_UNESCAPED_UNICODE),
+                    'created_at' => now(),
+                ]);
+            }
+PHP;
+if (substr_count($controllerNew, $templateAuditBlock) !== 1) {
+    fwrite(STDERR, "AM265_STOP_TEMPLATE_AUDIT_BLOCK_NOT_UNIQUE\n");
     exit(2);
 }
-$controllerNew = str_replace($auditAnchor, $auditReplacement, $controllerNew, $auditCount);
+$controllerNew = str_replace($templateAuditBlock, $templateAuditReplacement, $controllerNew, $templateAuditCount);
+
 
 $js = <<<'JS'
 <script>
@@ -330,7 +347,7 @@ if ($viewNew === null || $scriptCount !== 1) {
 }
 
 // Verify all in-memory replacements occurred exactly once.
-if ($validationCount !== 1 || $identityCount !== 1 || $closureCount !== 1 || $auditCount !== 1) {
+if ($validationCount !== 1 || $identityCount !== 1 || $closureCount !== 1 || $templateAuditCount !== 1) {
     fwrite(STDERR, "AM265_STOP_INCOMPLETE_CONTROLLER_PATCH\n");
     exit(2);
 }
@@ -367,7 +384,7 @@ try {
     token_get_all($compiled, TOKEN_PARSE);
 
     echo "AM265_PDI_MANUAL_LINK_FIX_APPLIED\n";
-    echo "Controller replacements: validation={$validationCount}, identity={$identityCount}, closure={$closureCount}, audit={$auditCount}\n";
+    echo "Controller replacements: validation={$validationCount}, identity={$identityCount}, closure={$closureCount}, audit={$templateAuditCount}\n";
     echo "Compiled PDI Sale Blade PHP lint: PASS\n";
     echo "Backup controller: {$controllerBackup}\n";
     echo "Backup view: {$viewBackup}\n";
