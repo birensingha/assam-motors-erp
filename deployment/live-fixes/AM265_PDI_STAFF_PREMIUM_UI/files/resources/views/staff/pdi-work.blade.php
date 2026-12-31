@@ -120,6 +120,7 @@ button,input,select,textarea{font:inherit}
 .file-picker{display:flex;align-items:center;gap:10px;border:1px dashed #b6c9dc;background:#f7faff;border-radius:9px;padding:8px 10px;min-height:42px}
 .file-picker input{min-width:0;width:100%;font-size:10px;color:#6c7c8e}
 .file-note{font-size:10px;color:#718198;margin-top:4px}
+[hidden]{display:none!important}
 .photo-preview{display:flex;align-items:center;gap:10px;margin:10px 0 0 42px;padding:8px;background:#f6f9fc;border-radius:9px}
 .photo-preview img{width:64px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #dbe4ee}
 .photo-preview span{font-size:11px;color:#50637a;overflow-wrap:anywhere}
@@ -290,7 +291,7 @@ button,input,select,textarea{font:inherit}
                       <input id="pdi-caption-{{ $i }}" name="captions[{{ $answer->point_key }}]" maxlength="240" placeholder="Describe the evidence photo">
                     </div>
                   </div>
-                  <div class="photo-preview" data-photo-preview="{{ $i }}" hidden><img alt="Selected photo preview"><span></span></div>
+                  <div class="photo-preview" data-photo-preview="{{ $i }}" hidden><img alt="Selected photo preview" hidden><span></span></div>
                 @endif
 
                 @php($pointPhotos = $photosByPoint->get($answer->point_key, collect()))
@@ -403,22 +404,30 @@ button,input,select,textarea{font:inherit}
   statusSelects.forEach(select => select.addEventListener('change', refreshProgress));
 
   document.querySelectorAll('[data-photo-input]').forEach(input => {
+    let previousObjectUrl = null;
     input.addEventListener('change', () => {
       const preview = document.querySelector('[data-photo-preview="' + input.dataset.photoInput + '"]');
       if (!preview) return;
       const file = input.files && input.files[0];
-      if (!file) {
-        preview.hidden = true;
-        return;
-      }
       const image = preview.querySelector('img');
       const caption = preview.querySelector('span');
-      if (file.type && file.type.startsWith('image/')) {
-        image.src = URL.createObjectURL(file);
-        image.hidden = false;
-      } else {
-        image.hidden = true;
+
+      if (previousObjectUrl) {
+        URL.revokeObjectURL(previousObjectUrl);
+        previousObjectUrl = null;
       }
+
+      // Keep the preview completely hidden until a real image file is selected.
+      preview.hidden = true;
+      image.hidden = true;
+      image.removeAttribute('src');
+      caption.textContent = '';
+
+      if (!file || !file.type || !file.type.startsWith('image/')) return;
+
+      previousObjectUrl = URL.createObjectURL(file);
+      image.src = previousObjectUrl;
+      image.hidden = false;
       caption.textContent = file.name + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' KB';
       preview.hidden = false;
     });
