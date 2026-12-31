@@ -72,7 +72,7 @@ jobs:
           ${SSH[@]} "$REMOTE" 'mkdir -p "$HOME/AM265_PDI_STAFF_PREMIUM_UI/files/resources/views/staff"'
           ${SCP[@]} deployment/live-fixes/AM265_PDI_STAFF_PREMIUM_UI/apply.php "$REMOTE:~/AM265_PDI_STAFF_PREMIUM_UI/apply.php"
           ${SCP[@]} deployment/live-fixes/AM265_PDI_STAFF_PREMIUM_UI/files/resources/views/staff/pdi-work.blade.php "$REMOTE:~/AM265_PDI_STAFF_PREMIUM_UI/files/resources/views/staff/pdi-work.blade.php"
-          ${SSH[@]} "$REMOTE" "php \$HOME/AM265_PDI_STAFF_PREMIUM_UI/apply.php '$ROOT' && cd '$ROOT' && php artisan view:clear"
+          ${SSH[@]} "$REMOTE" "php \$HOME/AM265_PDI_STAFF_PREMIUM_UI/apply.php '$ROOT' && cd '$ROOT' && php artisan view:clear && echo AM265_PREMIUM_PDI_PHOTO_PREVIEW_FIX_DEPLOYED"
 
       - name: Confirm staging staff login endpoint
         shell: bash
