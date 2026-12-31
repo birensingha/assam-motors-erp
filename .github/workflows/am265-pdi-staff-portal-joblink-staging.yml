@@ -1,0 +1,91 @@
+name: AM265 PDI Staff Portal + Job Vehicle Link (STAGING ONLY)
+
+on:
+  push:
+    branches: [feature/am265-pdi-staff-joblink-20261230]
+    paths:
+      - 'deployment/live-fixes/AM265_PDI_STAFF_PORTAL_JOB_LINK/**'
+      - '.github/workflows/am265-pdi-staff-portal-joblink-staging.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assam-motors-staging-am265-pdi-staff-joblink
+  cancel-in-progress: true
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      HOST: ${{ secrets.STAGING_SSH_HOST }}
+      PORT: ${{ secrets.STAGING_SSH_PORT }}
+      USERNAME: ${{ secrets.STAGING_SSH_USER }}
+      KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      PASSWORD: ${{ secrets.STAGING_SSH_PASSWORD }}
+      ROOT: ${{ vars.STAGING_APP_ROOT || '/home/u956497103/domains/assammotors.com/assam-erp-staging' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP package syntax preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l deployment/live-fixes/AM265_PDI_STAFF_PORTAL_JOB_LINK/apply.php
+          php -l deployment/live-fixes/AM265_PDI_STAFF_PORTAL_JOB_LINK/files/app/Http/Controllers/Web/StaffPdiWorkController.php
+          php -l deployment/live-fixes/AM265_PDI_STAFF_PORTAL_JOB_LINK/files/database/migrations/2026_12_30_180000_harden_am265_pdi_order_links.php
+
+      - name: Configure Hostinger SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$PORT" && test -n "$USERNAME"
+          test -n "$KEY" || test -n "$PASSWORD"
+          install -d -m 700 ~/.ssh
+          for n in 1 2 3 4 5; do
+            if timeout 14 ssh-keyscan -T 10 -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s ~/.ssh/known_hosts
+          if [ -n "$KEY" ]; then
+            printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass
+          fi
+
+      - name: Guarded PDI patch deploy to staging only
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$USERNAME@$HOST"
+          if [ -n "$KEY" ]; then
+            SSH=(ssh -o BatchMode=yes -o ConnectTimeout=14 -p "$PORT" -i ~/.ssh/id_ed25519)
+            SCP=(scp -o BatchMode=yes -o ConnectTimeout=14 -P "$PORT" -i ~/.ssh/id_ed25519)
+          else
+            export SSHPASS="$PASSWORD"
+            SSH=(sshpass -e ssh -o ConnectTimeout=14 -p "$PORT")
+            SCP=(sshpass -e scp -o ConnectTimeout=14 -P "$PORT")
+          fi
+
+          ${SSH[@]} "$REMOTE" 'mkdir -p "$HOME/AM265_PDI_STAFF_PORTAL_JOB_LINK"'
+          ${SCP[@]} -r deployment/live-fixes/AM265_PDI_STAFF_PORTAL_JOB_LINK/. "$REMOTE:~/AM265_PDI_STAFF_PORTAL_JOB_LINK/"
+
+          REMOTE_CMD="P=\$HOME/AM265_PDI_STAFF_PORTAL_JOB_LINK; R='$ROOT'; APPLIED=0; if [ -f \$R/app/Http/Controllers/Web/StaffPdiWorkController.php ] && grep -Fq 'AM265_PDI_STAFF_PORTAL_JOB_LINK_20261230' \$R/resources/views/staff/portal.blade.php && grep -Fq 'staff.pdi.show' \$R/routes/web.php; then echo AM265_PATCH_ALREADY_INSTALLED_SKIP_REAPPLY; else php \$P/apply.php check \$R && php \$P/apply.php apply \$R && APPLIED=1 || exit 1; fi; if (cd \$R && php -l app/Http/Controllers/Web/StaffPortalController.php && php -l app/Http/Controllers/Web/StaffPdiWorkController.php && php -l app/Http/Controllers/Web/Am265PdiSaleController.php && php -l database/migrations/2026_12_30_180000_harden_am265_pdi_order_links.php && php -l routes/web.php && php artisan migrate --path=database/migrations/2026_12_30_180000_harden_am265_pdi_order_links.php --force && php artisan route:clear && php artisan view:clear && php artisan route:list --path=staff/pdi | grep -q 'staff.pdi.show' && php artisan route:list --path=erp/pdi-sale | grep -q 'erp.am265.pdi-sale.store'); then echo AM265_PDI_STAFF_PORTAL_JOB_LINK_STAGING_VERIFIED; else if [ \$APPLIED -eq 1 ]; then php \$P/apply.php rollback \$R || true; fi; exit 1; fi"
+          ${SSH[@]} "$REMOTE" "$REMOTE_CMD"
+
+      - name: Confirm staging login endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 25 https://staging.assammotors.com/erp/login)"
+          echo "AM265_STAGING_LOGIN_HTTP=$status"
+          test "$status" = 200
+
+      - name: Remove temporary SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
