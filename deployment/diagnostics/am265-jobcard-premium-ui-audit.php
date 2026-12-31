@@ -18,10 +18,10 @@ foreach($files as $relative){
  $out[$relative]=[
   'exists'=>true,'bytes'=>strlen($source),'line_count'=>count($lines),'sha256'=>hash('sha256',$source),
   'section_markers'=>array_values(array_filter($lines,fn($line)=>preg_match('/^\\s*@(?:extends|section|endsection|push|endpush|include|yield)/',$line))),
-  'headings'=>array_values(array_filter($lines,fn($line)=>preg_match('/<h[1-4]\\b|class=["\\'][^"\\']*(?:section-title|page-title|topline|toolbar|summary)/i',$line))),
-  'class_lines'=>array_values(array_filter($lines,fn($line)=>preg_match('/class=["\\'][^"\\']+["\\']/', $line))),
-  'route_lines'=>array_values(array_filter($lines,fn($line)=>preg_match('/route\\(/',$line))),
-  'form_lines'=>array_values(array_filter($lines,fn($line)=>preg_match('/<form|method=["\\']post|@csrf|<button/',$line))),
+  'headings'=>array_values(array_filter($lines,fn($line)=>preg_match("~<h[1-4]\\\\b|class=.{0,2}(?:section-title|page-title|topline|toolbar|summary)~i",$line))),
+  'class_lines'=>array_values(array_filter($lines,fn($line)=>str_contains($line,'class='))),
+  'route_lines'=>array_values(array_filter($lines,fn($line)=>str_contains($line,'route('))),
+  'form_lines'=>array_values(array_filter($lines,fn($line)=>str_contains($line,'<form') || str_contains($line,'@csrf') || str_contains($line,'<button'))),
   'first_500_lines'=>array_slice($lines,0,500),
  ];
 }
